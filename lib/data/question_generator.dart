@@ -26,6 +26,8 @@ class QuestionGenerator {
         return _genSd5BilanganKpkFpb(difficulty, idx);
       case 'sd5_pecahan_desimal':
         return _genSd5PecahanDesimal(difficulty, idx);
+      case 'sd5_keliling_luas':
+        return _genSd5KelilingLuas(difficulty, idx);
       case 'sd5_volume_3d':
         return _genSd5Volume3D(difficulty, idx);
       case 'sd5_kecepatan_debit':
@@ -319,7 +321,115 @@ class QuestionGenerator {
   }
 
   // ---------------------------------------------------------------------------
-  // KELAS 5 SD: 3. Volume Kubus & Balok 3D
+  // KELAS 5 SD: 3. Keliling & Luas Bangun Datar (Kurikulum Merdeka)
+  // ---------------------------------------------------------------------------
+  MathQuestion _genSd5KelilingLuas(DifficultyLevel diff, int idx) {
+    final mode = idx % 4;
+    if (mode == 0) {
+      // Luas Segitiga (alas * tinggi / 2)
+      final alas = (_rng.nextInt(diff == DifficultyLevel.mudah ? 5 : 8) + 3) * 2; // even
+      final tinggi = _rng.nextInt(diff == DifficultyLevel.mudah ? 5 : 8) + 4;
+      final ans = (alas * tinggi) ~/ 2;
+      final distractors = _intDistractors(ans, [alas * tinggi, alas + tinggi, ans + alas, max(4, ans - tinggi)]);
+      return _buildQuestion(
+        id: 'sd5_segitiga_${alas}_${tinggi}_$idx',
+        topicId: 'sd5_keliling_luas',
+        prompt: 'Layar perahu berbentuk segitiga memiliki alas $alas cm dan tinggi $tinggi cm. Berapa luas segitiga tersebut?',
+        correct: '$ans cm²',
+        wrong: distractors.map((v) => '$v cm²').toList(),
+        hint: 'Luas segitiga = (alas × tinggi) ÷ 2 = ($alas × $tinggi) ÷ 2.',
+        explanation: 'L = ($alas × $tinggi) ÷ 2 = ${alas * tinggi} ÷ 2 = $ans cm².',
+        visual: MathVisualSpec(
+          type: MathVisualType.geometry2D,
+          data: {
+            'shape': 'triangle',
+            'base': '$alas cm',
+            'height': '$tinggi cm',
+          },
+        ),
+      );
+    } else if (mode == 1) {
+      // Keliling & Luas Persegi Panjang
+      final p = _rng.nextInt(diff == DifficultyLevel.mudah ? 7 : 12) + 6;
+      final l = _rng.nextInt(diff == DifficultyLevel.mudah ? 5 : 8) + 3;
+      final askPerimeter = idx % 2 == 1;
+      final ans = askPerimeter ? 2 * (p + l) : p * l;
+      final unit = askPerimeter ? 'm' : 'm²';
+      final distractors = _intDistractors(ans, [p * l, 2 * (p + l), p + l, ans + 4]);
+      return _buildQuestion(
+        id: 'sd5_pp_${p}_${l}_$idx',
+        topicId: 'sd5_keliling_luas',
+        prompt: 'Taman pulau berbentuk persegi panjang memiliki panjang $p m dan lebar $l m. Berapa ${askPerimeter ? "keliling pagar taman" : "luas taman"} tersebut?',
+        correct: '$ans $unit',
+        wrong: distractors.map((v) => '$v $unit').toList(),
+        hint: askPerimeter
+            ? 'Keliling persegi panjang = 2 × (panjang + lebar) = 2 × ($p + $l).'
+            : 'Luas persegi panjang = panjang × lebar = $p × $l.',
+        explanation: askPerimeter
+            ? 'K = 2 × ($p + $l) = 2 × ${p + l} = $ans m.'
+            : 'L = $p × $l = $ans m².',
+        visual: MathVisualSpec(
+          type: MathVisualType.geometry2D,
+          data: {
+            'shape': 'rectangle',
+            'base': '$p m',
+            'height': '$l m',
+          },
+        ),
+      );
+    } else if (mode == 2) {
+      // Luas Jajar Genjang (alas * tinggi)
+      final alas = _rng.nextInt(diff == DifficultyLevel.mudah ? 6 : 10) + 5;
+      final tinggi = _rng.nextInt(diff == DifficultyLevel.mudah ? 5 : 8) + 4;
+      final ans = alas * tinggi;
+      final distractors = _intDistractors(ans, [(alas * tinggi) ~/ 2, 2 * (alas + tinggi), ans + alas, max(6, ans - tinggi)]);
+      return _buildQuestion(
+        id: 'sd5_jg_${alas}_${tinggi}_$idx',
+        topicId: 'sd5_keliling_luas',
+        prompt: 'Atap pos pulau berbentuk jajar genjang dengan alas $alas cm dan tinggi $tinggi cm. Berapa luasnya?',
+        correct: '$ans cm²',
+        wrong: distractors.map((v) => '$v cm²').toList(),
+        hint: 'Luas jajar genjang = alas × tinggi ($alas × $tinggi).',
+        explanation: 'L = $alas × $tinggi = $ans cm².',
+        visual: MathVisualSpec(
+          type: MathVisualType.geometry2D,
+          data: {
+            'shape': 'parallelogram',
+            'base': '$alas cm',
+            'height': '$tinggi cm',
+          },
+        ),
+      );
+    } else {
+      // Luas Trapesium ((a + b) * t / 2)
+      final top = _rng.nextInt(5) + 4;
+      final bottom = top + (_rng.nextInt(4) + 2) * 2; // ensures top+bottom even if top even
+      final tinggi = (_rng.nextInt(4) + 2) * 2; // always even so integer area
+      final ans = ((top + bottom) * tinggi) ~/ 2;
+      final distractors = _intDistractors(ans, [(top + bottom) * tinggi, bottom * tinggi, ans + tinggi, max(6, ans - top)]);
+      return _buildQuestion(
+        id: 'sd5_trap_${top}_${bottom}_${tinggi}_$idx',
+        topicId: 'sd5_keliling_luas',
+        prompt: 'Panggung pulau berbentuk trapesium dengan sisi sejajar $top cm dan $bottom cm, serta tinggi $tinggi cm. Berapa luasnya?',
+        correct: '$ans cm²',
+        wrong: distractors.map((v) => '$v cm²').toList(),
+        hint: 'Luas trapesium = ((sisi atas + sisi bawah) × tinggi) ÷ 2.',
+        explanation: 'L = (($top + $bottom) × $tinggi) ÷ 2 = (${top + bottom} × $tinggi) ÷ 2 = $ans cm².',
+        visual: MathVisualSpec(
+          type: MathVisualType.geometry2D,
+          data: {
+            'shape': 'trapezoid',
+            'top': '$top cm',
+            'base': '$bottom cm',
+            'height': '$tinggi cm',
+          },
+        ),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // KELAS 5 SD: 4. Volume Kubus & Balok 3D
   // ---------------------------------------------------------------------------
   MathQuestion _genSd5Volume3D(DifficultyLevel diff, int idx) {
     final isCube = idx % 2 == 0;

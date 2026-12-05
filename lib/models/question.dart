@@ -5,6 +5,7 @@ enum MathVisualType {
   speedTrack,
   numberLine,
   barChart,
+  geometry2D,
 }
 
 class MathVisualSpec {
@@ -21,6 +22,7 @@ class MathVisualSpec {
   /// - speedTrack: {distance, speed, time, unknown}
   /// - numberLine: {values: `List<int>`, highlightLabel: String, a: int, b: int}
   /// - barChart: {labels: `List<String>`, values: `List<int>`, title: String}
+  /// - geometry2D: {shape: 'rectangle'|'triangle'|'parallelogram'|'trapezoid', labels: Map}
   final Map<String, dynamic> data;
 }
 

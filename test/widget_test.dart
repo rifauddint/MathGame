@@ -13,13 +13,13 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('Default curriculum is Kelas 5 SD with 5 core topics', () async {
+  test('Default curriculum is Kelas 5 SD with 6 core topics', () async {
     final state = AppState();
     await state.load();
 
     expect(state.settings.activeGradeId, 'sd_5');
     expect(state.activeGrade.name, 'Kelas 5 SD');
-    expect(state.activeTopics.length, 5);
+    expect(state.activeTopics.length, 6);
   });
 
   test('QuestionGenerator generates valid questions for every grade and topic', () {
@@ -70,7 +70,7 @@ void main() {
     expect(state.getStageStars('sd5_volume_3d', 1), 2);
 
     await state.toggleTopic('sd5_skala_data', false);
-    expect(state.activeTopics.length, 4);
+    expect(state.activeTopics.length, 5);
 
     await state.setActiveGrade('sd_6');
     expect(state.activeGrade.name, 'Kelas 6 SD');

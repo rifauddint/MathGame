@@ -41,6 +41,7 @@ class _MathVisualWidgetState extends State<MathVisualWidget> {
         MathVisualType.speedTrack => _buildSpeedTrack(),
         MathVisualType.barChart => _buildBarChart(),
         MathVisualType.numberLine => _buildNumberCards(),
+        MathVisualType.geometry2D => _buildGeometry2D(),
         MathVisualType.none => const SizedBox.shrink(),
       },
     );
@@ -334,6 +335,45 @@ class _MathVisualWidgetState extends State<MathVisualWidget> {
       ],
     );
   }
+
+  Widget _buildGeometry2D() {
+    final shape = widget.spec.data['shape']?.toString() ?? 'rectangle';
+    final baseLabel = widget.spec.data['base']?.toString() ?? '';
+    final heightLabel = widget.spec.data['height']?.toString() ?? '';
+    final topLabel = widget.spec.data['top']?.toString();
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 126,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _Geometry2DPainter(
+              shape: shape,
+              color: widget.accentColor,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            if (topLabel != null) _dimChip('atas = $topLabel', AppTheme.lavender),
+            _dimChip(
+              shape == 'rectangle' ? 'p = $baseLabel' : 'alas = $baseLabel',
+              AppTheme.sapphire,
+            ),
+            _dimChip(
+              shape == 'rectangle' ? 'l = $heightLabel' : 't = $heightLabel',
+              AppTheme.coral,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// True isometric 3D unit-cube stack renderer for Volume Kubus & Balok!
@@ -433,4 +473,119 @@ class _IsometricCuboidPainter extends CustomPainter {
       oldDelegate.width != width ||
       oldDelegate.height != height ||
       oldDelegate.highlightTopLayer != highlightTopLayer;
+}
+
+class _Geometry2DPainter extends CustomPainter {
+  _Geometry2DPainter({required this.shape, required this.color});
+
+  final String shape;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final topY = 16.0;
+    final bottomY = size.height - 14.0;
+    final halfW = min(size.width * 0.34, 96.0);
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          color.withValues(alpha: 0.25),
+          color.withValues(alpha: 0.45),
+        ],
+      ).createShader(Offset.zero & size);
+
+    final strokePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..strokeJoin = StrokeJoin.round;
+
+    final heightPaint = Paint()
+      ..color = AppTheme.coral
+      ..strokeWidth = 2.0;
+
+    final path = Path();
+    if (shape == 'triangle') {
+      path
+        ..moveTo(cx, topY)
+        ..lineTo(cx + halfW, bottomY)
+        ..lineTo(cx - halfW, bottomY)
+        ..close();
+      canvas.drawPath(path, fillPaint);
+      canvas.drawPath(path, strokePaint);
+      _drawDashedLine(canvas, Offset(cx, topY), Offset(cx, bottomY), heightPaint);
+      // Right-angle marker
+      canvas.drawRect(
+        Rect.fromLTWH(cx, bottomY - 10, 10, 10),
+        Paint()
+          ..color = AppTheme.coral
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+    } else if (shape == 'parallelogram') {
+      final skew = halfW * 0.35;
+      path
+        ..moveTo(cx - halfW + skew, topY)
+        ..lineTo(cx + halfW + skew * 0.4, topY)
+        ..lineTo(cx + halfW - skew * 0.6, bottomY)
+        ..lineTo(cx - halfW, bottomY)
+        ..close();
+      canvas.drawPath(path, fillPaint);
+      canvas.drawPath(path, strokePaint);
+      _drawDashedLine(
+        canvas,
+        Offset(cx - halfW + skew, topY),
+        Offset(cx - halfW + skew, bottomY),
+        heightPaint,
+      );
+    } else if (shape == 'trapezoid') {
+      final topHalf = halfW * 0.58;
+      path
+        ..moveTo(cx - topHalf, topY)
+        ..lineTo(cx + topHalf, topY)
+        ..lineTo(cx + halfW, bottomY)
+        ..lineTo(cx - halfW, bottomY)
+        ..close();
+      canvas.drawPath(path, fillPaint);
+      canvas.drawPath(path, strokePaint);
+      _drawDashedLine(
+        canvas,
+        Offset(cx - topHalf, topY),
+        Offset(cx - topHalf, bottomY),
+        heightPaint,
+      );
+    } else {
+      // Rectangle
+      final rect = Rect.fromLTRB(cx - halfW, topY, cx + halfW, bottomY);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
+        fillPaint,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
+        strokePaint,
+      );
+    }
+  }
+
+  void _drawDashedLine(Canvas canvas, Offset start, Offset end, Paint paint) {
+    const dashLen = 5.0;
+    const gapLen = 4.0;
+    final total = (end - start).distance;
+    final dir = (end - start) / (total == 0 ? 1 : total);
+    var dist = 0.0;
+    while (dist < total) {
+      final segEnd = min(dist + dashLen, total);
+      canvas.drawLine(start + dir * dist, start + dir * segEnd, paint);
+      dist += dashLen + gapLen;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Geometry2DPainter oldDelegate) =>
+      oldDelegate.shape != shape || oldDelegate.color != color;
 }

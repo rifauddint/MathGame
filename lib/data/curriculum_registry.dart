@@ -49,7 +49,7 @@ class CurriculumRegistry {
     const GradeLevel(
       id: 'sd_5',
       name: 'Kelas 5 SD',
-      subtitle: 'Kurikulum Merdeka • Bilangan, Pecahan, Volume 3D, Kecepatan & Data',
+      subtitle: 'Kurikulum Merdeka • Bilangan, Pecahan, Keliling & Luas, Volume 3D, Kecepatan & Data',
       topics: [
         MathTopic(
           id: 'sd5_bilangan_kpk_fpb',
@@ -71,6 +71,17 @@ class CurriculumRegistry {
           primaryColor: AppTheme.coral,
           accentColor: Color(0xFFC2410C),
           icon: Icons.pie_chart_rounded,
+          stageCount: 5,
+        ),
+        MathTopic(
+          id: 'sd5_keliling_luas',
+          gradeId: 'sd_5',
+          title: 'Keliling & Luas Bangun Datar',
+          islandName: 'Pulau Taman Geometri',
+          shortDescription: 'Persegi panjang, segitiga, jajar genjang & trapesium',
+          primaryColor: Color(0xFF14B8A6),
+          accentColor: Color(0xFF0F766E),
+          icon: Icons.architecture_rounded,
           stageCount: 5,
         ),
         MathTopic(
