@@ -298,4 +298,23 @@ void main() {
       reason: 'Replaying the same stage should generate varied pattern sequences',
     );
   });
+
+  test('Stage 5 builds a spacious interactive Boss Battle Arena after the final gate', () {
+    final qs = QuestionGenerator(random: Random(55)).generateStage(
+      topicId: 'sd5_pecahan_desimal',
+      difficulty: DifficultyLevel.sedang,
+      count: 5,
+    );
+    final lv5 = WonderLevelBuilder.build(qs, stageNumber: 5, topicId: 'sd5_pecahan_desimal');
+    final lastGate = lv5.gatePositions.last;
+
+    // Spacious Boss Arena (>= 550 px between final gate and Giant Chest)
+    expect(lv5.goalX - lastGate, greaterThanOrEqualTo(550.0));
+    // 2 bounce pads inside Boss Arena for aerial stomps
+    final arenaPads = lv5.bouncePads.where((p) => p.worldX > lastGate && p.worldX < lv5.goalX);
+    expect(arenaPads.length, 2);
+    // Elevated center sky platform inside Boss Arena
+    final arenaPlats = lv5.platforms.where((p) => p.baseX > lastGate && p.baseX < lv5.goalX);
+    expect(arenaPlats.length, greaterThanOrEqualTo(1));
+  });
 }

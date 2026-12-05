@@ -139,7 +139,22 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   Color _statusBannerColor = AppTheme.emerald;
 
   bool get _isBossStage => widget.stageNumber >= 5;
-  int get _bossHp => max(0, _questions.length - _openedGates.length);
+
+  // Interactive Stage 5 Boss Battle state machine
+  static const int _bossMaxHp = 3;
+  int _bossHp = _bossMaxHp;
+  bool _bossActive = false;
+  double _bossX = 0;
+  double _bossY = 60;
+  double _bossVx = -115;
+  double _bossVy = 0;
+  bool _bossFacingLeft = true;
+  BossPhase _bossPhase = BossPhase.waiting;
+  double _bossStateTimer = 1.6;
+  double _bossHitFlashTimer = 0;
+  int _bossAttackCount = 0;
+  final List<WonderBossProjectile> _bossProjectiles = [];
+  final List<WonderBossStar> _bossStars = [];
 
   @override
   void initState() {
@@ -177,6 +192,15 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _gatePositions.addAll(level.gatePositions);
     _arenaStartXs.addAll(level.arenaStartXs);
     _goalX = level.goalX;
+
+    if (_isBossStage) {
+      _bossHp = _bossMaxHp;
+      _bossActive = false;
+      _bossX = _goalX - 180;
+      _bossY = 64;
+      _bossPhase = BossPhase.waiting;
+      _bossStateTimer = 1.6;
+    }
 
     // Show welcoming level theme & difficulty intro banner!
     _statusBanner = '${level.levelTitle} — ${level.levelSubtitle}';
@@ -315,6 +339,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       final prevWonder = _wonderMode;
       final prevBanner = _statusBanner;
       final prevHint = _showHint;
+      final prevBossHp = _bossHp;
+      final prevBossActive = _bossActive;
 
       _updatePhysics(dt);
 
@@ -347,6 +373,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
               prevWonder != _wonderMode ||
               prevBanner != _statusBanner ||
               prevHint != _showHint ||
+              prevBossHp != _bossHp ||
+              prevBossActive != _bossActive ||
               nowInArena != _wasInArena ||
               wonderSec != _lastWonderSecond)) {
         _wasInArena = nowInArena;
@@ -853,14 +881,17 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       }
     }
 
-    // 8. Check Treasure Chest goal
+    // 7.5 Interactive Stage 5 Boss Battle (Duel Guardian Pulau!)
+    if (_isBossStage) {
+      _updateBossBattle(dt);
+    }
+
+    // 8. Check Treasure Chest goal (locked in Lv 5 until Boss is defeated!)
     if (!_goalReached &&
         _openedGates.length == _questions.length &&
+        (!_isBossStage || _bossHp <= 0) &&
         (_heroX - _goalX).abs() < 48) {
       _goalReached = true;
-      if (_isBossStage) {
-        _coinsEarned += 30;
-      }
       HapticFeedback.mediumImpact();
       SoundService.instance.playVictory();
       _spawnBurst(_goalX, 60, const [
@@ -873,7 +904,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         FloatingPopup(
           x: _goalX,
           y: 110,
-          text: _isBossStage ? 'BOSS KALAH! +30 ★' : 'HARTA DITEMUKAN! ★',
+          text: _isBossStage ? 'JUARA PULAU! ★' : 'HARTA DITEMUKAN! ★',
           color: const Color(0xFFFDE047),
           life: 1.5,
         ),
@@ -947,6 +978,278 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     final desiredCamera = (_heroX - 180 + lookAhead).clamp(0.0, _goalX - 160);
     final camBlend = 1.0 - exp(-8.0 * dt);
     _cameraX = ui.lerpDouble(_cameraX, desiredCamera, camBlend)!;
+  }
+
+  void _updateBossBattle(double dt) {
+    if (_gatePositions.isEmpty) return;
+    final arenaLeft = _gatePositions.last + 45.0;
+    final arenaRight = _goalX - 95.0;
+
+    if (_bossHitFlashTimer > 0) {
+      _bossHitFlashTimer = max(0, _bossHitFlashTimer - dt);
+    }
+
+    // Activate boss battle once hero steps past the final gate!
+    if (!_bossActive &&
+        _bossHp > 0 &&
+        _openedGates.length == _questions.length &&
+        _heroX >= arenaLeft) {
+      _bossActive = true;
+      _bossPhase = BossPhase.patrol;
+      _bossStateTimer = 1.6;
+      SoundService.instance.setWonderBgm(true);
+      _statusBanner = '👑 DUEL GUARDIAN! Injak kepalanya atau ambil ⭐ di atas!';
+      _statusBannerColor = const Color(0xFF9333EA);
+      _bannerTimer = 4.2;
+      _triggerShake(duration: 0.14, intensity: 4.5);
+    }
+
+    if (!_bossActive || _bossHp <= 0) return;
+
+    // Keep hero focused inside the Boss Arena while duel is active
+    if (_heroX < arenaLeft - 12) {
+      _heroX = arenaLeft - 12;
+      if (_heroVx < 0) _heroVx = 0;
+    }
+
+    final speed = _bossHp == 1 ? 185.0 : (_bossHp == 2 ? 150.0 : 115.0);
+    _bossStateTimer -= dt;
+
+    switch (_bossPhase) {
+      case BossPhase.patrol:
+        _bossX += _bossVx.sign * speed * dt;
+        _bossY = 58.0 + sin(_time * 4.0) * 18.0;
+        if (_bossX <= arenaLeft + 80) {
+          _bossX = arenaLeft + 80;
+          _bossVx = speed;
+        } else if (_bossX >= arenaRight) {
+          _bossX = arenaRight;
+          _bossVx = -speed;
+        }
+        _bossFacingLeft = _heroX < _bossX;
+        if (_bossStateTimer <= 0) {
+          _bossPhase = BossPhase.telegraph;
+          _bossStateTimer = 0.58;
+        }
+        break;
+
+      case BossPhase.telegraph:
+        _bossFacingLeft = _heroX < _bossX;
+        if (_bossStateTimer <= 0) {
+          _bossAttackCount++;
+          if (_bossAttackCount.isOdd) {
+            // Attack 1: Shockwave Orb Barrage
+            final dir = _heroX < _bossX ? -1.0 : 1.0;
+            final orbSpeed = _bossHp == 1 ? 235.0 : 195.0;
+            _bossProjectiles.add(
+              WonderBossProjectile(
+                x: _bossX + dir * 32,
+                y: 26,
+                vx: dir * orbSpeed,
+              ),
+            );
+            if (_bossHp <= 2) {
+              // Phase 2 & 3: Second arcing orb!
+              _bossProjectiles.add(
+                WonderBossProjectile(
+                  x: _bossX + dir * 32,
+                  y: 62,
+                  vx: dir * (orbSpeed * 0.82),
+                  vy: 140,
+                ),
+              );
+            }
+            SoundService.instance.playWonder();
+            _bossPhase = _bossAttackCount % 2 == 0
+                ? BossPhase.stunned
+                : BossPhase.patrol;
+            _bossStateTimer = _bossPhase == BossPhase.stunned ? 2.8 : 1.5;
+          } else {
+            // Attack 2: Ground Slam Leap -> lands dizzy (vulnerable!)
+            _bossPhase = BossPhase.slam;
+            _bossVy = 460;
+            _bossStateTimer = 2.0;
+            SoundService.instance.playJump();
+          }
+        }
+        break;
+
+      case BossPhase.slam:
+        _bossVy -= 1450 * dt;
+        _bossY += _bossVy * dt;
+        // Gently track toward hero horizontally while leaping
+        final trackDir = (_heroX - _bossX).clamp(-120.0, 120.0);
+        _bossX = (_bossX + trackDir * dt * 1.1).clamp(arenaLeft + 80, arenaRight);
+        if (_bossY <= 0) {
+          _bossY = 0;
+          _bossVy = 0;
+          _triggerShake(duration: 0.16, intensity: 6.0);
+          SoundService.instance.playBoing();
+          // Emit low shockwave orbs both ways
+          _bossProjectiles.addAll([
+            WonderBossProjectile(x: _bossX - 28, y: 20, vx: -185),
+            WonderBossProjectile(x: _bossX + 28, y: 20, vx: 185),
+          ]);
+          _spawnBurst(_bossX, 14, const [
+            Color(0xFFA855F7),
+            Color(0xFFFDE047),
+            Colors.white,
+          ], count: 14);
+          // Enter Stunned window & spawn a Magic Counter Star on the sky deck!
+          _bossPhase = BossPhase.stunned;
+          _bossStateTimer = 2.8;
+          _bossStars
+            ..clear()
+            ..add(WonderBossStar(x: _gatePositions.last + 300, y: 148));
+        }
+        break;
+
+      case BossPhase.stunned:
+        _bossY = max(0, _bossY - 220 * dt);
+        if (_bossStateTimer <= 0) {
+          _bossPhase = BossPhase.patrol;
+          _bossStateTimer = _bossHp == 1 ? 1.2 : 1.6;
+        }
+        break;
+
+      case BossPhase.waiting:
+      case BossPhase.defeated:
+        break;
+    }
+
+    // Update & check Boss Projectiles
+    for (int i = _bossProjectiles.length - 1; i >= 0; i--) {
+      final p = _bossProjectiles[i];
+      p.x += p.vx * dt;
+      if (p.vy != 0) {
+        p.vy -= 480 * dt;
+        p.y += p.vy * dt;
+        if (p.y < 18) {
+          p.y = 18;
+          p.vy = 210; // gentle bounce
+        }
+      }
+      if (p.x < arenaLeft - 60 || p.x > _goalX + 80) {
+        _bossProjectiles.removeAt(i);
+        continue;
+      }
+      if (_invincibleTimer <= 0) {
+        final dx = (_heroX - p.x).abs();
+        final dy = ((_heroY + 30) - p.y).abs();
+        if (dx < p.radius + 16 && dy < p.radius + 22) {
+          _bossProjectiles.removeAt(i);
+          _hurtHeroFromBoss(p.x, 'Aduh!');
+        }
+      }
+    }
+
+    // Check Magic Counter Star pickup (blasts Boss from afar!)
+    for (final star in _bossStars) {
+      if (star.collected) continue;
+      final dx = (_heroX - star.x).abs();
+      final dy = ((_heroY + 34) - star.y).abs();
+      if (dx < 34 && dy < 38) {
+        star.collected = true;
+        _spawnBurst(star.x, star.y, const [
+          Color(0xFFFDE047),
+          Color(0xFF38BDF8),
+          Colors.white,
+        ], count: 16);
+        _damageBoss('SINAR BINTANG! -1 ❤️');
+        return;
+      }
+    }
+
+    // Check Hero Stomp vs Side Hit on Boss
+    final dxBoss = (_heroX - _bossX).abs();
+    final dyBoss = _heroY - _bossY;
+    if (dxBoss < 50) {
+      if (_heroVy < -10 && dyBoss > 26 && dyBoss < 96) {
+        // Mario Stomp on Guardian's head!
+        _heroVy = 540;
+        _isGrounded = false;
+        _standingPlatform = null;
+        _damageBoss('INJAKAN HEBAT! -1 ❤️');
+      } else if (dyBoss.abs() < 46 && _invincibleTimer <= 0 && _bossHitFlashTimer <= 0) {
+        _hurtHeroFromBoss(_bossX, 'Awas Boss!');
+      }
+    }
+  }
+
+  void _hurtHeroFromBoss(double hazardX, String msg) {
+    _hurtTimer = 0.50;
+    _invincibleTimer = 1.3;
+    _heroVx = _heroX < hazardX ? -240 : 240;
+    _heroVy = 280;
+    _heroSquashX = 1.22;
+    _heroSquashY = 0.80;
+    _triggerShake(duration: 0.1, intensity: 4.5);
+    HapticFeedback.heavyImpact();
+    SoundService.instance.playHurt();
+    _spawnBurst(_heroX, _heroY + 36, const [
+      Color(0xFFFCA5A5),
+      Color(0xFFEF4444),
+      Colors.white,
+    ], count: 10);
+    _popups.add(
+      FloatingPopup(
+        x: _heroX,
+        y: _heroY + 76,
+        text: msg,
+        color: const Color(0xFFFCA5A5),
+      ),
+    );
+  }
+
+  void _damageBoss(String popupText) {
+    if (_bossHp <= 0) return;
+    _bossHp--;
+    _bossHitFlashTimer = 0.55;
+    _triggerShake(duration: 0.16, intensity: 6.5);
+    HapticFeedback.mediumImpact();
+    _spawnBurst(_bossX, _bossY + 54, const [
+      Color(0xFFFDE047),
+      Color(0xFFE879F9),
+      Colors.white,
+    ], count: 22);
+    _popups.add(
+      FloatingPopup(
+        x: _bossX,
+        y: _bossY + 98,
+        text: popupText,
+        color: const Color(0xFFFDE047),
+        life: 1.3,
+      ),
+    );
+
+    if (_bossHp <= 0) {
+      _bossPhase = BossPhase.defeated;
+      _bossProjectiles.clear();
+      _bossStars.clear();
+      _coinsEarned += 50;
+      SoundService.instance.playVictory();
+      if (!_wonderMode) {
+        SoundService.instance.setWonderBgm(false);
+      }
+      _spawnBurst(_bossX, _bossY + 50, const [
+        Color(0xFFFDE047),
+        Color(0xFFEC4899),
+        Color(0xFF38BDF8),
+        Color(0xFF34D399),
+      ], count: 36);
+      _statusBanner = '🏆 GUARDIAN PULAU KALAH! (+50 Koin) Buka Peti Harta!';
+      _statusBannerColor = AppTheme.emerald;
+      _bannerTimer = 4.5;
+    } else {
+      SoundService.instance.playBoost();
+      _bossPhase = BossPhase.patrol;
+      _bossStateTimer = _bossHp == 1 ? 1.1 : 1.4;
+      _statusBanner = _bossHp == 1
+          ? '🔥 GUARDIAN MARAH! Tinggal 1 ❤️ lagi!'
+          : '💥 KENA! Guardian sisa $_bossHp ❤️!';
+      _statusBannerColor = const Color(0xFFEA580C);
+      _bannerTimer = 2.6;
+    }
   }
 
   void _onBlockBonked(WonderAnswerBlock block) {
@@ -1225,7 +1528,15 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 goalReached: _goalReached,
                                 hasBoss: _isBossStage,
                                 bossHp: _bossHp,
-                                bossMaxHp: _questions.length,
+                                bossMaxHp: _bossMaxHp,
+                                bossX: _bossX,
+                                bossY: _bossY,
+                                bossFacingLeft: _bossFacingLeft,
+                                bossPhase: _bossPhase,
+                                bossHitFlash: _bossHitFlashTimer > 0 &&
+                                    ((_time * 24).floor().isEven),
+                                bossProjectiles: _bossProjectiles,
+                                bossStars: _bossStars,
                                 shakeOffset: _shakeTimer > 0
                                     ? Offset(
                                         sin(_time * 85) *
@@ -1240,6 +1551,70 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                               ),
                             );
                           },
+                        ),
+                      ),
+
+                    // Boss Health Bar HUD during active Stage 5 Duel!
+                    if (_assetsReady && _bossActive && _bossHp > 0)
+                      Positioned(
+                        top: 10,
+                        left: 16,
+                        right: 16,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF3B0764)
+                                  .withValues(alpha: 0.92),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFFFDE047),
+                                width: 2.0,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black38,
+                                  blurRadius: 10,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  '👑 GUARDIAN PULAU',
+                                  style: TextStyle(
+                                    color: Color(0xFFFDE047),
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: List.generate(_bossMaxHp, (i) {
+                                    final alive = i < _bossHp;
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 2,
+                                      ),
+                                      child: Icon(
+                                        Icons.favorite_rounded,
+                                        size: 18,
+                                        color: alive
+                                            ? const Color(0xFFEF4444)
+                                            : Colors.white24,
+                                      ),
+                                    );
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
 

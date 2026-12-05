@@ -333,6 +333,39 @@ class WonderSpike {
   final double width;
 }
 
+/// Interactive Stage 5 Boss state machine phases.
+enum BossPhase { waiting, patrol, telegraph, slam, stunned, defeated }
+
+/// Energy orb fired by Guardian Pulau Boss in Stage 5.
+class WonderBossProjectile {
+  WonderBossProjectile({
+    required this.x,
+    required this.y,
+    required this.vx,
+    this.vy = 0,
+    this.radius = 15,
+  });
+
+  double x;
+  double y; // height above ground
+  double vx;
+  double vy;
+  final double radius;
+}
+
+/// Glowing Star Cannon pickup in the Boss Arena: collecting it blasts the Boss!
+class WonderBossStar {
+  WonderBossStar({
+    required this.x,
+    required this.y,
+    this.collected = false,
+  });
+
+  final double x;
+  final double y;
+  bool collected;
+}
+
 class WonderParticle {
   WonderParticle({
     required this.x,
@@ -424,7 +457,14 @@ class WonderWorldPainter extends CustomPainter {
     required this.goalReached,
     this.hasBoss = false,
     this.bossHp = 0,
-    this.bossMaxHp = 5,
+    this.bossMaxHp = 3,
+    this.bossX = 0,
+    this.bossY = 0,
+    this.bossFacingLeft = true,
+    this.bossPhase = BossPhase.waiting,
+    this.bossHitFlash = false,
+    this.bossProjectiles = const [],
+    this.bossStars = const [],
     this.shakeOffset = Offset.zero,
   });
 
@@ -480,6 +520,13 @@ class WonderWorldPainter extends CustomPainter {
   final bool hasBoss;
   final int bossHp;
   final int bossMaxHp;
+  final double bossX;
+  final double bossY;
+  final bool bossFacingLeft;
+  final BossPhase bossPhase;
+  final bool bossHitFlash;
+  final List<WonderBossProjectile> bossProjectiles;
+  final List<WonderBossStar> bossStars;
   final Offset shakeOffset;
 
   @override
@@ -531,8 +578,11 @@ class WonderWorldPainter extends CustomPainter {
     // 10. Patrolling Slimes
     _drawSlimes(canvas, size, groundScreenY);
 
-    // 11. Goal Pedestal & Treasure Chest
+    // 11. Goal Pedestal, Treasure Chest & Interactive Stage 5 Boss Battle!
     _drawGoalChest(canvas, size, groundScreenY);
+    if (hasBoss) {
+      _drawBossAndProjectiles(canvas, size, groundScreenY);
+    }
 
     // 12. Hero Explorer (with dynamic shadow & squash-and-stretch)
     _drawHero(canvas, size, groundScreenY);
@@ -1845,7 +1895,10 @@ class WonderWorldPainter extends CustomPainter {
         ),
     );
 
-    final bounce = goalReached ? sin(time * 12).abs() * 14.0 : sin(time * 3) * 3.0;
+    final chestLocked = hasBoss && bossHp > 0;
+    final bounce = goalReached
+        ? sin(time * 12).abs() * 14.0
+        : (chestLocked ? 0.0 : sin(time * 3) * 3.0);
     _drawSprite(
       canvas,
       index: WonderSpriteIndex.treasureChest,
@@ -1855,58 +1908,186 @@ class WonderWorldPainter extends CustomPainter {
       scaleY: 1.0,
       fallbackColor: const Color(0xFFF59E0B),
     );
+    if (chestLocked) {
+      final lockTp = TextPainter(
+        text: const TextSpan(
+          text: '🔒',
+          style: TextStyle(fontSize: 22),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      lockTp.paint(canvas, Offset(sx - lockTp.width / 2, groundY - 102));
+    }
+  }
 
-    // Stage 5 Guardian Pulau Mini-Boss hovering ahead of the Giant Treasure Chest while HP > 0!
-    if (hasBoss && bossHp > 0) {
-      final bx = sx - 76;
-      final by = groundY - 110 + sin(time * 3.5) * 14.0;
+  void _drawBossAndProjectiles(Canvas canvas, Size size, double groundY) {
+    // 1. Magic Counter Stars floating in the Boss Arena
+    for (final star in bossStars) {
+      if (star.collected) continue;
+      final sx = star.x - cameraX;
+      if (sx < -60 || sx > size.width + 60) continue;
+      final sy = groundY - star.y + sin(time * 6.5) * 7.0;
       canvas.drawCircle(
-        Offset(bx, by),
-        56,
+        Offset(sx, sy),
+        28,
         Paint()
           ..shader = ui.Gradient.radial(
-            Offset(bx, by),
-            56,
+            Offset(sx, sy),
+            28,
             [
-              const Color(0xFFA855F7).withValues(alpha: 0.55),
+              const Color(0xFFFDE047).withValues(alpha: 0.75),
+              const Color(0xFFF59E0B).withValues(alpha: 0.25),
               Colors.transparent,
             ],
           ),
       );
-      if (!_drawEnemySprite(
-        canvas,
-        index: WonderEnemySpriteIndex.guardianBoss,
-        center: Offset(bx, by),
-        drawSize: 106,
-        scaleX: 1.0 + sin(time * 5) * 0.05,
-        scaleY: 1.0 - sin(time * 5) * 0.05,
-      )) {
-        _drawSprite(
-          canvas,
-          index: WonderSpriteIndex.slime,
-          center: Offset(bx, by),
-          drawSize: 96,
-          scaleX: 1.0 + sin(time * 5) * 0.06,
-          scaleY: 1.0 - sin(time * 5) * 0.06,
-          fallbackColor: const Color(0xFF9333EA),
-        );
-      }
-      // Boss HP Hearts above Guardian
-      final hearts = '❤️' * bossHp;
       final tp = TextPainter(
-        text: TextSpan(
-          text: 'GUARDIAN $hearts',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.w900,
-            shadows: [Shadow(color: Colors.black54, offset: Offset(0, 1.5))],
-          ),
+        text: const TextSpan(
+          text: '⭐',
+          style: TextStyle(fontSize: 26),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(bx - tp.width / 2, by - 62));
+      tp.paint(canvas, Offset(sx - tp.width / 2, sy - tp.height / 2));
     }
+
+    // 2. Boss Shockwave Orbs
+    for (final proj in bossProjectiles) {
+      final px = proj.x - cameraX;
+      if (px < -40 || px > size.width + 40) continue;
+      final py = groundY - proj.y;
+      canvas.drawCircle(
+        Offset(px, py),
+        proj.radius + 9,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(px, py),
+            proj.radius + 9,
+            [
+              const Color(0xFFE879F9).withValues(alpha: 0.75),
+              const Color(0xFF9333EA).withValues(alpha: 0.25),
+              Colors.transparent,
+            ],
+          ),
+      );
+      canvas.drawCircle(
+        Offset(px, py),
+        proj.radius,
+        Paint()..color = const Color(0xFF9333EA),
+      );
+      canvas.drawCircle(
+        Offset(px, py),
+        proj.radius,
+        Paint()
+          ..color = const Color(0xFF3B0764)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+      canvas.drawCircle(
+        Offset(px - 3, py - 3),
+        proj.radius * 0.42,
+        Paint()..color = const Color(0xFFFDE047),
+      );
+    }
+
+    // 3. Guardian Pulau Boss Entity
+    if (bossHp <= 0 && bossPhase == BossPhase.defeated) return;
+    final bx = bossX - cameraX;
+    if (bx < -140 || bx > size.width + 140) return;
+
+    final isStunned = bossPhase == BossPhase.stunned;
+    final isTelegraph = bossPhase == BossPhase.telegraph;
+    final isAngry = bossHp <= 2 && bossHp > 0;
+    final wobble = isStunned
+        ? sin(time * 26) * 4.0
+        : (isTelegraph ? sin(time * 42) * 3.5 : 0.0);
+    final by = groundY - bossY - 46;
+
+    // Ground shadow beneath Boss
+    final shadowScale = (1.0 - (bossY / 260.0)).clamp(0.35, 1.0);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(bx, groundY + 4),
+        width: 78 * shadowScale,
+        height: 14 * shadowScale,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.28 * shadowScale),
+    );
+
+    // Phase aura behind Boss
+    final auraColor = isStunned
+        ? const Color(0xFFFDE047)
+        : (isAngry ? const Color(0xFFEF4444) : const Color(0xFFA855F7));
+    canvas.drawCircle(
+      Offset(bx, by),
+      62,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset(bx, by),
+          62,
+          [
+            auraColor.withValues(alpha: 0.55),
+            Colors.transparent,
+          ],
+        ),
+    );
+
+    final dirX = bossFacingLeft ? 1.0 : -1.0; // sprite naturally faces left
+    final sxScale = dirX * (isStunned ? 1.12 : 1.0 + sin(time * 6) * 0.05);
+    final syScale = isStunned ? 0.84 : (1.0 - sin(time * 6) * 0.05);
+
+    if (!_drawEnemySprite(
+      canvas,
+      index: WonderEnemySpriteIndex.guardianBoss,
+      center: Offset(bx + wobble, by),
+      drawSize: 108,
+      scaleX: sxScale,
+      scaleY: syScale,
+    )) {
+      _drawSprite(
+        canvas,
+        index: WonderSpriteIndex.slime,
+        center: Offset(bx + wobble, by),
+        drawSize: 96,
+        scaleX: sxScale,
+        scaleY: syScale,
+        fallbackColor: const Color(0xFF9333EA),
+      );
+    }
+
+    // White hit-flash overlay when stomped
+    if (bossHitFlash) {
+      canvas.drawCircle(
+        Offset(bx, by),
+        46,
+        Paint()..color = Colors.white.withValues(alpha: 0.55),
+      );
+    }
+
+    // Status cue above Boss: Telegraph "!", Stunned "💫 INJAK!", or Hearts
+    final cueText = isTelegraph
+        ? '⚠️ AWAS!'
+        : isStunned
+            ? '💫 INJAK SEKARANG!'
+            : '👑 ${'❤️' * bossHp}';
+    final cueColor = isTelegraph
+        ? const Color(0xFFFCA5A5)
+        : isStunned
+            ? const Color(0xFFFDE047)
+            : Colors.white;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: cueText,
+        style: TextStyle(
+          color: cueColor,
+          fontSize: isStunned ? 12.5 : 11.5,
+          fontWeight: FontWeight.w900,
+          shadows: const [Shadow(color: Colors.black87, offset: Offset(0, 1.5))],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(bx - tp.width / 2, by - 66 + sin(time * 8) * 3));
   }
 
   void _drawHero(Canvas canvas, Size size, double groundY) {

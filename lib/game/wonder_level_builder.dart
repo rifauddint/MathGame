@@ -276,15 +276,34 @@ class WonderLevelBuilder {
       gatePositions.add(gateX);
     }
 
-    // Celebratory final sprint after last gate -> Golden Treasure Chest!
+    // Final area after last gate:
+    // - Lv 1..4: Celebratory final sprint -> Golden Treasure Chest!
+    // - Lv 5: Spacious Boss Battle Arena (2 trampolines + center sky deck) -> Giant Chest!
     final lastGate = gatePositions.last;
-    final goalX = lastGate + 260;
-    bouncePads.add(WonderBouncePad(worldX: lastGate + 75));
-    coins.addAll([
-      WonderCoin(worldX: lastGate + 115, worldY: 142),
-      WonderCoin(worldX: lastGate + 155, worldY: 168),
-      WonderCoin(worldX: lastGate + 195, worldY: 142),
-    ]);
+    late final double goalX;
+    if (tier >= 5) {
+      goalX = lastGate + 610;
+      bouncePads.addAll([
+        WonderBouncePad(worldX: lastGate + 115),
+        WonderBouncePad(worldX: lastGate + 485),
+      ]);
+      platforms.add(
+        WonderPlatform(baseX: lastGate + 300, baseY: 94, width: 136),
+      );
+      coins.addAll([
+        WonderCoin(worldX: lastGate + 260, worldY: 148),
+        WonderCoin(worldX: lastGate + 300, worldY: 162),
+        WonderCoin(worldX: lastGate + 340, worldY: 148),
+      ]);
+    } else {
+      goalX = lastGate + 260;
+      bouncePads.add(WonderBouncePad(worldX: lastGate + 75));
+      coins.addAll([
+        WonderCoin(worldX: lastGate + 115, worldY: 142),
+        WonderCoin(worldX: lastGate + 155, worldY: 168),
+        WonderCoin(worldX: lastGate + 195, worldY: 142),
+      ]);
+    }
     sceneryProps.add(
       WonderSceneryProp(
         worldX: goalX + 74,
