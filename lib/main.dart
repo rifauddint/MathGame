@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'screens/home_world_screen.dart';
+import 'services/game_sprites.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
@@ -7,6 +8,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final appState = AppState();
   await appState.load();
+  GameSprites.instance.load();
   runApp(MathIslandApp(appState: appState));
 }
 

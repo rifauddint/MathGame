@@ -55,79 +55,85 @@ class _ReportTab extends StatelessWidget {
     final activity7d = appState.last7DaysActivity;
     final maxDaily = activity7d.fold<int>(1, (m, e) => max(m, e.$2));
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Active child & grade summary header
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppTheme.inkDark,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.school_rounded, color: AppTheme.oceanLight, size: 32),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Laporan ${appState.settings.childName}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 720;
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // Active child & grade summary header
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.inkDark,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.school_rounded, color: AppTheme.oceanLight, size: 32),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Laporan ${appState.settings.childName}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Kurikulum aktif: ${appState.activeGrade.name} (${appState.settings.difficulty.label})',
+                              style: const TextStyle(color: Colors.white70, fontSize: 12),
+                            ),
+                          ],
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // KPI Grid (4 cols on PC/Tablet, 2 cols on Phone)
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: isWide ? 4 : 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: isWide ? 1.55 : 1.9,
+                  children: [
+                    _kpiCard(
+                      'Akurasi Total',
+                      '${appState.overallAccuracy.toStringAsFixed(0)}%',
+                      Icons.verified_rounded,
+                      AppTheme.emerald,
                     ),
-                    Text(
-                      'Kurikulum aktif: ${appState.activeGrade.name} (${appState.settings.difficulty.label})',
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    _kpiCard(
+                      'Soal Dijawab',
+                      '${appState.totalQuestionsAnswered}',
+                      Icons.quiz_rounded,
+                      AppTheme.sapphire,
+                    ),
+                    _kpiCard(
+                      'Waktu Belajar',
+                      '${appState.totalStudyMinutes} mnt',
+                      Icons.schedule_rounded,
+                      AppTheme.lavender,
+                    ),
+                    _kpiCard(
+                      'Streak Harian',
+                      '${appState.currentStreakDays} hari',
+                      Icons.local_fire_department_rounded,
+                      AppTheme.coral,
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // KPI Grid
-        GridView.count(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 2,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.9,
-          children: [
-            _kpiCard(
-              'Akurasi Total',
-              '${appState.overallAccuracy.toStringAsFixed(0)}%',
-              Icons.verified_rounded,
-              AppTheme.emerald,
-            ),
-            _kpiCard(
-              'Soal Dijawab',
-              '${appState.totalQuestionsAnswered}',
-              Icons.quiz_rounded,
-              AppTheme.sapphire,
-            ),
-            _kpiCard(
-              'Waktu Belajar',
-              '${appState.totalStudyMinutes} mnt',
-              Icons.schedule_rounded,
-              AppTheme.lavender,
-            ),
-            _kpiCard(
-              'Streak Harian',
-              '${appState.currentStreakDays} hari',
-              Icons.local_fire_department_rounded,
-              AppTheme.coral,
-            ),
-          ],
-        ),
         const SizedBox(height: 14),
 
         // Automatic Parent Insight Card
@@ -261,7 +267,11 @@ class _ReportTab extends StatelessWidget {
           )
         else
           ...appState.sessions.take(10).map(_buildSessionTile),
-      ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -291,14 +301,18 @@ class _ReportTab extends StatelessWidget {
               children: [
                 Text(
                   value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.w900,
                     color: AppTheme.inkDark,
                   ),
                 ),
                 Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11, color: AppTheme.inkMuted),
                 ),
               ],
@@ -459,8 +473,11 @@ class _CurriculumConfigTab extends StatelessWidget {
     final settings = appState.settings;
     final activeGrade = appState.activeGrade;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 920),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
       children: [
         const Text(
           'Tingkat Kelas',
@@ -628,7 +645,9 @@ class _CurriculumConfigTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 24),
-      ],
+          ],
+        ),
+      ),
     );
   }
 

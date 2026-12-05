@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/curriculum.dart';
 import '../models/math_character.dart';
+import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/character_profile_dialog.dart';
@@ -54,179 +55,289 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
               ),
             ),
             child: SafeArea(
-              child: Column(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth >= 760;
+
+                  final mapWidget = IsometricWorldCanvas(
+                    topics: topics,
+                    selectedIndex: _selectedIslandIndex,
+                    starsByTopic: starsByTopic,
+                    onSelectIsland: (idx) {
+                      HapticFeedback.selectionClick();
+                      SoundService.instance.playJump();
+                      setState(() => _selectedIslandIndex = idx);
+                    },
+                  );
+
+                  final islandCard = _SelectedIslandCard(
+                    topic: selectedTopic,
+                    appState: state,
+                    nextStage: nextStage,
+                    onStartStage: (stage) {
+                      SoundService.instance.playTap();
+                      _startStage(context, selectedTopic, stage);
+                    },
+                    onStartWonderStage: (stage) {
+                      SoundService.instance.playTap();
+                      _startWonderStage(context, selectedTopic, stage);
+                    },
+                  );
+
+                  final dailyStrip = _DailyGoalStrip(
+                    current: state.todayQuestionsCount,
+                    goal: state.settings.dailyGoalQuestions,
+                    streak: state.currentStreakDays,
+                  );
+
+                  if (isWide) {
+                    // PC / Tablet Landscape: 2-Column Split Adventure Layout
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              Positioned.fill(child: mapWidget),
+                              Positioned(
+                                top: 14,
+                                left: 16,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF0F172A).withValues(alpha: 0.55),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(
+                                    'Pulau Matematika Ajaib • ${state.activeGrade.name}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Right Mission Control Sidebar
+                        Container(
+                          width: constraints.maxWidth >= 1100 ? 390 : 350,
+                          padding: const EdgeInsets.fromLTRB(8, 14, 16, 14),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildTopBar(context, state, compact: true),
+                                const SizedBox(height: 12),
+                                dailyStrip,
+                                const SizedBox(height: 14),
+                                islandCard,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+
+                  // Phone Portrait: Unobstructed vertical Column layout
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildTopBar(context, state, compact: false),
+                            const SizedBox(height: 8),
+                            dailyStrip,
+                          ],
+                        ),
+                      ),
+                      Expanded(child: mapWidget),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                        child: islandCard,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTopBar(BuildContext context, AppState state, {required bool compact}) {
+    final soundOn = state.settings.soundEnabled;
+    final activeChar = MathCharacter.byIndex(state.settings.avatarIndex);
+    return Row(
+      children: [
+        Flexible(
+          child: GestureDetector(
+            onTap: () {
+              SoundService.instance.playTap();
+              _openProfileEditor(context);
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.94),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 8,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 1. Top HUD (Child Profile, Grade Pill, Stars, Parent Mode)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: activeChar.color,
+                    child: Icon(
+                      activeChar.badgeIcon,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            GestureDetector(
-                              onTap: () => _openProfileEditor(context),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(18),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Colors.black12,
-                                      blurRadius: 8,
-                                      offset: Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 14,
-                                      backgroundColor: MathCharacter.byIndex(
-                                        state.settings.avatarIndex,
-                                      ).color,
-                                      child: Icon(
-                                        MathCharacter.byIndex(
-                                          state.settings.avatarIndex,
-                                        ).badgeIcon,
-                                        size: 16,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              state.settings.childName,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 13,
-                                                color: AppTheme.inkDark,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            const Icon(
-                                              Icons.edit_rounded,
-                                              size: 12,
-                                              color: AppTheme.inkMuted,
-                                            ),
-                                          ],
-                                        ),
-                                        Text(
-                                          state.activeGrade.name,
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppTheme.oceanMid,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                            Flexible(
+                              child: Text(
+                                state.settings.childName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: AppTheme.inkDark,
                                 ),
                               ),
                             ),
-                            const Spacer(),
-                            _hudChip(
-                              icon: Icons.star_rounded,
-                              iconColor: AppTheme.amber,
-                              label: '${state.totalStars}',
-                              onTap: () => _openTrophyRoom(context),
-                            ),
-                            const SizedBox(width: 8),
-                            Material(
-                              color: const Color(0xFF0F172A).withValues(alpha: 0.88),
-                              borderRadius: BorderRadius.circular(16),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () => _openParentMode(context),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 9,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.admin_panel_settings_rounded,
-                                        color: Colors.white,
-                                        size: 18,
-                                      ),
-                                      SizedBox(width: 5),
-                                      Text(
-                                        'Orang Tua',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.edit_rounded,
+                              size: 12,
+                              color: AppTheme.inkMuted,
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        _DailyGoalStrip(
-                          current: state.todayQuestionsCount,
-                          goal: state.settings.dailyGoalQuestions,
-                          streak: state.currentStreakDays,
+                        Text(
+                          state.activeGrade.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.oceanMid,
+                          ),
                         ),
                       ],
-                    ),
-                  ),
-
-                  // 2. Unobstructed Interactive 2.5D/3D Island World Map
-                  // Placed inside Expanded so Island 1 is NEVER covered by the bottom card!
-                  Expanded(
-                    child: IsometricWorldCanvas(
-                      topics: topics,
-                      selectedIndex: _selectedIslandIndex,
-                      starsByTopic: starsByTopic,
-                      onSelectIsland: (idx) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedIslandIndex = idx);
-                      },
-                    ),
-                  ),
-
-                  // 3. Bottom Island Action Card (never overlaps islands)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                    child: _SelectedIslandCard(
-                      topic: selectedTopic,
-                      appState: state,
-                      nextStage: nextStage,
-                      onStartStage: (stage) => _startStage(
-                        context,
-                        selectedTopic,
-                        stage,
-                      ),
-                      onStartWonderStage: (stage) => _startWonderStage(
-                        context,
-                        selectedTopic,
-                        stage,
-                      ),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        );
-      },
+        ),
+        const SizedBox(width: 8),
+        // Sound toggle button
+        _iconHudBtn(
+          icon: soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+          color: soundOn ? AppTheme.oceanMid : AppTheme.inkMuted,
+          tooltip: soundOn ? 'Matikan Suara' : 'Nyalakan Suara',
+          onTap: () {
+            final next = !soundOn;
+            state.updateSettings(state.settings.copyWith(soundEnabled: next));
+            if (next) SoundService.instance.playTap();
+          },
+        ),
+        const SizedBox(width: 6),
+        if (!compact) ...[
+          _hudChip(
+            icon: Icons.star_rounded,
+            iconColor: AppTheme.amber,
+            label: '${state.totalStars}',
+            onTap: () {
+              SoundService.instance.playTap();
+              _openTrophyRoom(context);
+            },
+          ),
+          const SizedBox(width: 6),
+        ],
+        Material(
+          color: const Color(0xFF0F172A).withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              SoundService.instance.playTap();
+              _openParentMode(context);
+            },
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  SizedBox(width: 5),
+                  Text(
+                    'Orang Tua',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _iconHudBtn({
+    required IconData icon,
+    required Color color,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Icon(icon, color: color, size: 19),
+          ),
+        ),
+      ),
     );
   }
 
@@ -239,7 +350,7 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.94),
           borderRadius: BorderRadius.circular(16),
@@ -250,7 +361,7 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: iconColor, size: 19),
+            Icon(icon, color: iconColor, size: 18),
             const SizedBox(width: 4),
             Text(
               label,
@@ -354,16 +465,21 @@ class _DailyGoalStrip extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'Misi Harian',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.inkDark,
+                    const Flexible(
+                      child: Text(
+                        'Misi Harian',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.inkDark,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 6),
                     Text(
-                      '$current / $goal soal',
+                      '$current/$goal',
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -474,7 +590,7 @@ class _SelectedIslandCard extends StatelessWidget {
                     ),
                     Text(
                       topic.shortDescription,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11,
@@ -547,13 +663,19 @@ class _SelectedIslandCard extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: topic.primaryColor,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 10,
+                    ),
                   ),
                   icon: const Icon(Icons.play_arrow_rounded, size: 20),
                   label: Text(
                     'Jembatan Lv $nextStage',
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
@@ -564,13 +686,19 @@ class _SelectedIslandCard extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF9333EA),
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 10,
+                    ),
                   ),
                   icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: Text(
+                  label: const Text(
                     'Wonder 2.5D',
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),

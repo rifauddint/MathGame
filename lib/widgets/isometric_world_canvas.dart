@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../models/curriculum.dart';
+import '../services/game_sprites.dart';
 import 'explorer_3d_painter.dart';
 
 class IsometricWorldCanvas extends StatefulWidget {
@@ -32,6 +33,7 @@ class _IsometricWorldCanvasState extends State<IsometricWorldCanvas>
   @override
   void initState() {
     super.initState();
+    GameSprites.instance.load();
     _fromIndex = widget.selectedIndex;
     _toIndex = widget.selectedIndex;
 
@@ -67,10 +69,26 @@ class _IsometricWorldCanvasState extends State<IsometricWorldCanvas>
   List<Offset> _computeCenters(Size size, int count) {
     final centers = <Offset>[];
     if (count == 0) return centers;
-    // Generous top/bottom margins inside the dedicated unobstructed map viewport
-    // so Island 1 (bottom) and Island N (top) + their labels are NEVER clipped.
-    final topPad = max(54.0, size.height * 0.14);
-    final bottomPad = max(62.0, size.height * 0.16);
+
+    final isWide = size.width > size.height * 1.12;
+    if (isWide) {
+      // Landscape / Tablet / PC: winding left-to-right archipelago!
+      final sidePad = max(76.0, size.width * 0.11);
+      final usableW = max(120.0, size.width - sidePad * 2);
+      final stepX = count == 1 ? 0.0 : usableW / (count - 1);
+      for (var i = 0; i < count; i++) {
+        final t = count == 1 ? 0.5 : i / (count - 1);
+        final x = sidePad + i * stepX;
+        final waveY = sin(t * pi * 2.0 + 0.6) * min(size.height * 0.24, 110.0);
+        final y = size.height * 0.50 - waveY;
+        centers.add(Offset(x, y));
+      }
+      return centers;
+    }
+
+    // Portrait Phone: winding bottom-to-top archipelago with safe top/bottom padding
+    final topPad = max(50.0, size.height * 0.13);
+    final bottomPad = max(58.0, size.height * 0.15);
     final usableH = max(80.0, size.height - topPad - bottomPad);
     final stepY = count == 1 ? 0.0 : usableH / (count - 1);
 
@@ -103,7 +121,11 @@ class _IsometricWorldCanvasState extends State<IsometricWorldCanvas>
             }
           },
           child: AnimatedBuilder(
-            animation: Listenable.merge([_ambientController, _travelController]),
+            animation: Listenable.merge([
+              _ambientController,
+              _travelController,
+              GameSprites.instance,
+            ]),
             builder: (context, _) {
               return CustomPaint(
                 size: size,
@@ -204,7 +226,7 @@ class _IsometricWorldPainter extends CustomPainter {
       );
     }
 
-    // 5. Draw 3D Animated Explorer on top (either running/leaping between islands or idling)
+    // 5. Draw 3D Animated Explorer on top (PixelLab sprite when loaded, else procedural 3D)
     if (bobbedCenters.isNotEmpty) {
       final safeFrom = fromIndex.clamp(0, bobbedCenters.length - 1);
       final safeTo = toIndex.clamp(0, bobbedCenters.length - 1);
@@ -215,7 +237,6 @@ class _IsometricWorldPainter extends CustomPainter {
       final jumpArc = isMoving ? sin(travelT * pi) * 42.0 : sin(phase * 2.5).abs() * 4.0;
       final facingRight = isMoving ? (end.dx >= start.dx) : true;
 
-      // Sparkle trail while jumping between islands
       if (isMoving) {
         for (var s = 1; s <= 3; s++) {
           final st = (travelT - s * 0.08).clamp(0.0, 1.0);
@@ -229,16 +250,29 @@ class _IsometricWorldPainter extends CustomPainter {
         }
       }
 
-      Explorer3DPainter.paint(
-        canvas: canvas,
-        groundPosition: currentPos,
-        jumpHeight: jumpArc,
-        walkPhase: travelT,
-        idlePhase: phase,
-        facingRight: facingRight,
-        isMoving: isMoving,
-        scale: 1.05,
-      );
+      if (GameSprites.instance.isReady) {
+        GameSprites.instance.drawExplorer(
+          canvas: canvas,
+          groundPosition: currentPos,
+          jumpHeight: jumpArc,
+          walkPhase: travelT,
+          idlePhase: phase,
+          facingRight: facingRight,
+          isMoving: isMoving,
+          size: 62.0,
+        );
+      } else {
+        Explorer3DPainter.paint(
+          canvas: canvas,
+          groundPosition: currentPos,
+          jumpHeight: jumpArc,
+          walkPhase: travelT,
+          idlePhase: phase,
+          facingRight: facingRight,
+          isMoving: isMoving,
+          scale: 1.05,
+        );
+      }
     }
   }
 
@@ -364,9 +398,9 @@ class _IsometricWorldPainter extends CustomPainter {
         ..strokeWidth = 1.8,
     );
 
-    // Decorative 3D mini trees/crystals
-    _drawMiniProp(canvas, center.translate(-rx * 0.42, -ry * 0.18), topic.accentColor);
-    _drawMiniProp(canvas, center.translate(rx * 0.38, -ry * 0.08), topic.accentColor);
+    // Decorative 3D PixelLab pine tree & magic crystal per island
+    _drawMiniProp(canvas, center.translate(-rx * 0.44, -ry * 0.12), topic.accentColor, propIndex: 1);
+    _drawMiniProp(canvas, center.translate(rx * 0.40, -ry * 0.04), topic.accentColor, propIndex: 2);
 
     // Stage flag on non-selected islands
     if (!isSelected) {
@@ -430,7 +464,15 @@ class _IsometricWorldPainter extends CustomPainter {
     );
   }
 
-  void _drawMiniProp(Canvas canvas, Offset base, Color accent) {
+  void _drawMiniProp(Canvas canvas, Offset base, Color accent, {int propIndex = 1}) {
+    if (GameSprites.instance.isReady) {
+      GameSprites.instance.drawProp(
+        canvas,
+        propIndex,
+        Rect.fromCenter(center: base.translate(0, -11), width: 28, height: 28),
+      );
+      return;
+    }
     canvas.drawRect(
       Rect.fromLTWH(base.dx - 2, base.dy - 5, 4, 5),
       Paint()..color = const Color(0xFF78350F),

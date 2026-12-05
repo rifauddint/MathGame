@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/curriculum_registry.dart';
 import '../models/curriculum.dart';
 import '../models/progress.dart';
+import '../services/sound_service.dart';
 
 class AppState extends ChangeNotifier {
   static const _settingsKey = 'math_island_settings_v1';
@@ -72,6 +73,7 @@ class AppState extends ChangeNotifier {
       }
     }
 
+    SoundService.instance.enabled = _settings.soundEnabled;
     _loaded = true;
     notifyListeners();
   }
@@ -280,6 +282,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateSettings(GameSettings next) async {
     _settings = next;
+    SoundService.instance.enabled = next.soundEnabled;
     notifyListeners();
     await _persist();
   }

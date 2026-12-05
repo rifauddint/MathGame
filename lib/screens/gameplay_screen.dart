@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import '../data/question_generator.dart';
 import '../models/curriculum.dart';
 import '../models/progress.dart';
 import '../models/question.dart';
+import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bridge_adventure_scene.dart';
@@ -56,10 +57,12 @@ class _GameplayScreenState extends State<GameplayScreen> {
     final isCorrect = index == _current.correctIndex;
     if (isCorrect) {
       HapticFeedback.lightImpact();
+      SoundService.instance.playCorrect();
       _correctCount++;
       _streak++;
     } else {
       HapticFeedback.heavyImpact();
+      SoundService.instance.playWrong();
       _streak = 0;
     }
     setState(() {
@@ -69,6 +72,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
   }
 
   Future<void> _nextQuestion() async {
+    SoundService.instance.playTap();
     if (_currentIndex + 1 < _questions.length) {
       setState(() {
         _currentIndex++;
@@ -105,6 +109,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
       hintsUsed: _hintsUsed,
     );
     await widget.appState.recordSession(record);
+    SoundService.instance.playVictory();
     if (mounted) {
       setState(() => _finished = true);
     }
@@ -157,155 +162,194 @@ class _GameplayScreenState extends State<GameplayScreen> {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Live 2.5D Bridge-Building Progress Scene
-              BridgeAdventureScene(
-                totalSteps: _questions.length,
-                completedSteps: completedSteps,
-                islandColor: widget.topic.primaryColor,
-                celebrating: _answered && _selectedOption == _current.correctIndex,
-              ),
-              const SizedBox(height: 14),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 780;
+            final bridgeWidget = BridgeAdventureScene(
+              totalSteps: _questions.length,
+              completedSteps: completedSteps,
+              islandColor: widget.topic.primaryColor,
+              celebrating: _answered && _selectedOption == _current.correctIndex,
+            );
+            final questionCard = _buildQuestionCard();
+            final answerArea = _buildAnswerArea(isWide: isWide);
 
-              // Question Prompt Card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: widget.topic.primaryColor.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            widget.topic.title,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: widget.topic.primaryColor,
-                            ),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: _showHint
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _showHint = true;
-                                    _hintsUsed++;
-                                  });
-                                },
-                          icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
-                          label: const Text('Petunjuk'),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            foregroundColor: AppTheme.amber,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _current.prompt,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        height: 1.4,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.inkDark,
-                      ),
-                    ),
-                    if (_showHint) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF9C3),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFFDE047)),
-                        ),
-                        child: Row(
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 980),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      bridgeWidget,
+                      const SizedBox(height: 14),
+                      if (isWide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.lightbulb_rounded,
-                                color: Color(0xFFCA8A04), size: 18),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _current.hint,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF854D0E),
-                                ),
-                              ),
-                            ),
+                            Expanded(flex: 6, child: questionCard),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 5, child: answerArea),
                           ],
-                        ),
-                      ),
+                        )
+                      else ...[
+                        questionCard,
+                        const SizedBox(height: 14),
+                        answerArea,
+                      ],
                     ],
-                    if (_current.visual.type != MathVisualType.none) ...[
-                      const SizedBox(height: 12),
-                      MathVisualWidget(
-                        spec: _current.visual,
-                        accentColor: widget.topic.primaryColor,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // 4 Tactile Answer Buttons (2x2 Grid)
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 2.35,
-                children: List.generate(_current.options.length, (i) {
-                  return _buildOptionButton(i);
-                }),
-              ),
-
-              if (_answered) ...[
-                const SizedBox(height: 14),
-                _buildFeedbackBanner(),
-                const SizedBox(height: 12),
-                ElevatedButton(
-                  onPressed: _nextQuestion,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: widget.topic.primaryColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                  ),
-                  child: Text(
-                    _currentIndex + 1 < _questions.length
-                        ? 'Lanjut Bangun Jembatan →'
-                        : 'Buka Peti Harta! 🎁',
                   ),
                 ),
-              ],
-            ],
-          ),
+              ),
+            );
+          },
         ),
       ),
+    );
+  }
+
+  Widget _buildQuestionCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: widget.topic.primaryColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    widget.topic.title,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: widget.topic.primaryColor,
+                    ),
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _showHint
+                    ? null
+                    : () {
+                        SoundService.instance.playTap();
+                        setState(() {
+                          _showHint = true;
+                          _hintsUsed++;
+                        });
+                      },
+                icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
+                label: const Text('Petunjuk'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppTheme.amber,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _current.prompt,
+            style: const TextStyle(
+              fontSize: 16,
+              height: 1.4,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.inkDark,
+            ),
+          ),
+          if (_showHint) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF9C3),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFDE047)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.lightbulb_rounded,
+                    color: Color(0xFFCA8A04),
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _current.hint,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF854D0E),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (_current.visual.type != MathVisualType.none) ...[
+            const SizedBox(height: 12),
+            MathVisualWidget(
+              spec: _current.visual,
+              accentColor: widget.topic.primaryColor,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAnswerArea({required bool isWide}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: isWide ? 2.1 : 2.35,
+          children: List.generate(_current.options.length, (i) {
+            return _buildOptionButton(i);
+          }),
+        ),
+        if (_answered) ...[
+          const SizedBox(height: 14),
+          _buildFeedbackBanner(),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: _nextQuestion,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: widget.topic.primaryColor,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 15),
+            ),
+            child: Text(
+              _currentIndex + 1 < _questions.length
+                  ? 'Lanjut Bangun Jembatan →'
+                  : 'Buka Peti Harta! 🎁',
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -340,7 +384,10 @@ class _GameplayScreenState extends State<GameplayScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: border, width: isSelected || (_answered && isCorrect) ? 2.2 : 1.4),
+            border: Border.all(
+              color: border,
+              width: isSelected || (_answered && isCorrect) ? 2.2 : 1.4,
+            ),
           ),
           child: Text(
             _current.options[index],
@@ -380,10 +427,14 @@ class _GameplayScreenState extends State<GameplayScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isRight ? 'Keren! Papan jembatan terpasang!' : 'Hampir tepat! Yuk pelajari:',
+                  isRight
+                      ? 'Keren! Papan jembatan terpasang!'
+                      : 'Hampir tepat! Yuk pelajari:',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
-                    color: isRight ? const Color(0xFF065F46) : const Color(0xFF9A3412),
+                    color: isRight
+                        ? const Color(0xFF065F46)
+                        : const Color(0xFF9A3412),
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -407,67 +458,73 @@ class _GameplayScreenState extends State<GameplayScreen> {
       backgroundColor: AppTheme.oceanDeep,
       body: SafeArea(
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Container(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
               padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('🎉', style: TextStyle(fontSize: 48)),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Jembatan Selesai!',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: AppTheme.inkDark,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${widget.topic.islandName} • Level ${widget.stageNumber}',
-                    style: const TextStyle(color: AppTheme.inkMuted),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(3, (i) {
-                      final lit = i < stars;
-                      return Icon(
-                        Icons.star_rounded,
-                        size: 48,
-                        color: lit ? AppTheme.amber : const Color(0xFFE2E8F0),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      _statBox('Benar', '$_correctCount/${_questions.length}', AppTheme.emerald),
-                      const SizedBox(width: 10),
-                      _statBox('Akurasi', '$acc%', AppTheme.sapphire),
-                      const SizedBox(width: 10),
-                      _statBox('Koin', '+${stars * 25 + 10}', AppTheme.amber),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: widget.topic.primaryColor,
-                        foregroundColor: Colors.white,
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('🎉', style: TextStyle(fontSize: 48)),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Jembatan Selesai!',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.inkDark,
                       ),
-                      child: const Text('Kembali ke Peta Pulau'),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      '${widget.topic.islandName} • Level ${widget.stageNumber}',
+                      style: const TextStyle(color: AppTheme.inkMuted),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(3, (i) {
+                        final lit = i < stars;
+                        return Icon(
+                          Icons.star_rounded,
+                          size: 48,
+                          color: lit ? AppTheme.amber : const Color(0xFFE2E8F0),
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        _statBox('Benar', '$_correctCount/${_questions.length}', AppTheme.emerald),
+                        const SizedBox(width: 10),
+                        _statBox('Akurasi', '$acc%', AppTheme.sapphire),
+                        const SizedBox(width: 10),
+                        _statBox('Koin', '+${stars * 25 + 10}', AppTheme.amber),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          SoundService.instance.playTap();
+                          Navigator.of(context).pop();
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: widget.topic.primaryColor,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text('Kembali ke Peta Pulau'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

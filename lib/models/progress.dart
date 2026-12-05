@@ -10,6 +10,7 @@ class GameSettings {
     this.parentPin = '1234',
     this.childName = 'Petualang',
     this.avatarIndex = 0,
+    this.soundEnabled = true,
   });
 
   final String activeGradeId;
@@ -22,6 +23,7 @@ class GameSettings {
   final String parentPin;
   final String childName;
   final int avatarIndex;
+  final bool soundEnabled;
 
   GameSettings copyWith({
     String? activeGradeId,
@@ -32,6 +34,7 @@ class GameSettings {
     String? parentPin,
     String? childName,
     int? avatarIndex,
+    bool? soundEnabled,
   }) {
     return GameSettings(
       activeGradeId: activeGradeId ?? this.activeGradeId,
@@ -42,6 +45,7 @@ class GameSettings {
       parentPin: parentPin ?? this.parentPin,
       childName: childName ?? this.childName,
       avatarIndex: avatarIndex ?? this.avatarIndex,
+      soundEnabled: soundEnabled ?? this.soundEnabled,
     );
   }
 
@@ -54,6 +58,7 @@ class GameSettings {
         'parentPin': parentPin,
         'childName': childName,
         'avatarIndex': avatarIndex,
+        'soundEnabled': soundEnabled,
       };
 
   factory GameSettings.fromJson(Map<String, dynamic> json) {
@@ -73,6 +78,7 @@ class GameSettings {
       parentPin: json['parentPin'] as String? ?? '1234',
       childName: json['childName'] as String? ?? 'Petualang',
       avatarIndex: json['avatarIndex'] as int? ?? 0,
+      soundEnabled: json['soundEnabled'] as bool? ?? true,
     );
   }
 }

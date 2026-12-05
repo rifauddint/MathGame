@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import '../services/game_sprites.dart';
 import 'explorer_3d_painter.dart';
 
 /// Live 2.5D isometric bridge-building progress scene shown during gameplay.
@@ -33,6 +34,7 @@ class _BridgeAdventureSceneState extends State<BridgeAdventureScene>
   @override
   void initState() {
     super.initState();
+    GameSprites.instance.load();
     _prevStep = widget.completedSteps;
     _ambientController = AnimationController(
       vsync: this,
@@ -82,7 +84,11 @@ class _BridgeAdventureSceneState extends State<BridgeAdventureScene>
       ),
       clipBehavior: Clip.antiAlias,
       child: AnimatedBuilder(
-        animation: Listenable.merge([_ambientController, _hopController]),
+        animation: Listenable.merge([
+          _ambientController,
+          _hopController,
+          GameSprites.instance,
+        ]),
         builder: (context, _) {
           return CustomPaint(
             size: Size.infinite,
@@ -196,16 +202,29 @@ class _BridgePainter extends CustomPainter {
         ? sin(hopT * pi) * 28.0
         : (celebrating ? sin(phase * 4).abs() * 14.0 : 0.0);
 
-    Explorer3DPainter.paint(
-      canvas: canvas,
-      groundPosition: Offset(currentX, bridgeY + 2),
-      jumpHeight: jumpH,
-      walkPhase: hopT,
-      idlePhase: phase,
-      facingRight: true,
-      isMoving: isHopping,
-      scale: 0.92,
-    );
+    if (GameSprites.instance.isReady) {
+      GameSprites.instance.drawExplorer(
+        canvas: canvas,
+        groundPosition: Offset(currentX, bridgeY + 2),
+        jumpHeight: jumpH,
+        walkPhase: hopT,
+        idlePhase: phase,
+        facingRight: true,
+        isMoving: isHopping || celebrating,
+        size: 56.0,
+      );
+    } else {
+      Explorer3DPainter.paint(
+        canvas: canvas,
+        groundPosition: Offset(currentX, bridgeY + 2),
+        jumpHeight: jumpH,
+        walkPhase: hopT,
+        idlePhase: phase,
+        facingRight: true,
+        isMoving: isHopping,
+        scale: 0.92,
+      );
+    }
   }
 
   void _drawCliff(Canvas canvas, Rect rect, Color topColor) {
@@ -221,6 +240,14 @@ class _BridgePainter extends CustomPainter {
   }
 
   void _drawChest(Canvas canvas, Offset base) {
+    if (GameSprites.instance.isReady) {
+      GameSprites.instance.drawProp(
+        canvas,
+        0,
+        Rect.fromCenter(center: base.translate(0, -16), width: 38, height: 38),
+      );
+      return;
+    }
     final rect = RRect.fromRectAndRadius(
       Rect.fromCenter(center: base.translate(0, -10), width: 24, height: 18),
       const Radius.circular(4),
