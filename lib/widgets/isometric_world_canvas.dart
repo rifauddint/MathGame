@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../models/curriculum.dart';
+import 'explorer_3d_painter.dart';
 
 class IsometricWorldCanvas extends StatefulWidget {
   const IsometricWorldCanvas({
@@ -21,37 +22,62 @@ class IsometricWorldCanvas extends StatefulWidget {
 }
 
 class _IsometricWorldCanvasState extends State<IsometricWorldCanvas>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+    with TickerProviderStateMixin {
+  late final AnimationController _ambientController;
+  late final AnimationController _travelController;
+
+  int _fromIndex = 0;
+  int _toIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _fromIndex = widget.selectedIndex;
+    _toIndex = widget.selectedIndex;
+
+    _ambientController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 6),
     )..repeat();
+
+    _travelController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 680),
+      value: 1.0,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant IsometricWorldCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedIndex != widget.selectedIndex) {
+      _fromIndex = oldWidget.selectedIndex.clamp(0, max(0, widget.topics.length - 1));
+      _toIndex = widget.selectedIndex.clamp(0, max(0, widget.topics.length - 1));
+      _travelController.forward(from: 0.0);
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ambientController.dispose();
+    _travelController.dispose();
     super.dispose();
   }
 
   List<Offset> _computeCenters(Size size, int count) {
     final centers = <Offset>[];
     if (count == 0) return centers;
-    final topPad = size.height * 0.20;
-    final bottomPad = size.height * 0.16;
-    final usableH = max(120.0, size.height - topPad - bottomPad);
+    // Generous top/bottom margins inside the dedicated unobstructed map viewport
+    // so Island 1 (bottom) and Island N (top) + their labels are NEVER clipped.
+    final topPad = max(54.0, size.height * 0.14);
+    final bottomPad = max(62.0, size.height * 0.16);
+    final usableH = max(80.0, size.height - topPad - bottomPad);
     final stepY = count == 1 ? 0.0 : usableH / (count - 1);
 
     for (var i = 0; i < count; i++) {
       final t = count == 1 ? 0.5 : i / (count - 1);
-      // Winding S-curve archipelago path from bottom to top
       final y = size.height - bottomPad - i * stepY;
-      final waveX = sin(t * pi * 2.2 + 0.5) * (size.width * 0.23);
+      final waveX = sin(t * pi * 2.1 + 0.55) * min(size.width * 0.24, 120.0);
       final x = size.width * 0.5 + waveX;
       centers.add(Offset(x, y));
     }
@@ -77,7 +103,7 @@ class _IsometricWorldCanvasState extends State<IsometricWorldCanvas>
             }
           },
           child: AnimatedBuilder(
-            animation: _controller,
+            animation: Listenable.merge([_ambientController, _travelController]),
             builder: (context, _) {
               return CustomPaint(
                 size: size,
@@ -85,8 +111,11 @@ class _IsometricWorldCanvasState extends State<IsometricWorldCanvas>
                   topics: widget.topics,
                   centers: centers,
                   selectedIndex: widget.selectedIndex,
+                  fromIndex: _fromIndex,
+                  toIndex: _toIndex,
+                  travelT: Curves.easeInOutCubic.transform(_travelController.value),
                   starsByTopic: widget.starsByTopic,
-                  phase: _controller.value * 2 * pi,
+                  phase: _ambientController.value * 2 * pi,
                 ),
               );
             },
@@ -102,6 +131,9 @@ class _IsometricWorldPainter extends CustomPainter {
     required this.topics,
     required this.centers,
     required this.selectedIndex,
+    required this.fromIndex,
+    required this.toIndex,
+    required this.travelT,
     required this.starsByTopic,
     required this.phase,
   });
@@ -109,35 +141,24 @@ class _IsometricWorldPainter extends CustomPainter {
   final List<MathTopic> topics;
   final List<Offset> centers;
   final int selectedIndex;
+  final int fromIndex;
+  final int toIndex;
+  final double travelT;
   final Map<String, int> starsByTopic;
   final double phase;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Ocean Sky Gradient Background
-    final bgRect = Offset.zero & size;
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          Color(0xFF0EA5E9),
-          Color(0xFF0284C7),
-          Color(0xFF0369A1),
-        ],
-      ).createShader(bgRect);
-    canvas.drawRect(bgRect, bgPaint);
-
-    // 2. Animated subtle ocean waves
+    // 1. Subtle animated ocean waves (transparent over parent sky/ocean gradient)
     final wavePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.12)
+      ..color = Colors.white.withValues(alpha: 0.13)
       ..strokeWidth = 2.0
       ..style = PaintingStyle.stroke;
-    for (var row = 0; row < 8; row++) {
-      final baseY = size.height * (0.1 + row * 0.12);
+    for (var row = 0; row < 6; row++) {
+      final baseY = size.height * (0.08 + row * 0.17);
       final path = Path();
       for (var x = 0.0; x <= size.width; x += 24) {
-        final y = baseY + sin(x * 0.03 + phase + row) * 4;
+        final y = baseY + sin(x * 0.03 + phase + row) * 3.5;
         if (x == 0) {
           path.moveTo(x, y);
         } else {
@@ -147,11 +168,11 @@ class _IsometricWorldPainter extends CustomPainter {
       canvas.drawPath(path, wavePaint);
     }
 
-    // 3. Soft drifting clouds
-    _drawCloud(canvas, Offset((size.width * 0.18 + sin(phase * 0.5) * 14), size.height * 0.10), 26);
-    _drawCloud(canvas, Offset((size.width * 0.80 + cos(phase * 0.4) * 16), size.height * 0.18), 22);
+    // 2. Soft drifting clouds
+    _drawCloud(canvas, Offset(size.width * 0.16 + sin(phase * 0.5) * 14, size.height * 0.10), 22);
+    _drawCloud(canvas, Offset(size.width * 0.84 + cos(phase * 0.4) * 14, size.height * 0.24), 18);
 
-    // 4. Crystal stepping-stone bridges connecting islands
+    // 3. Crystal stepping-stone bridges connecting islands
     for (var i = 0; i < centers.length - 1; i++) {
       final a = centers[i];
       final b = centers[i + 1];
@@ -159,30 +180,70 @@ class _IsometricWorldPainter extends CustomPainter {
       _drawIsometricBridge(canvas, a, b, unlocked);
     }
 
-    // 5. Draw each floating 2.5D isometric island (back-to-front by Y)
+    // 4. Draw each floating 2.5D isometric island (back-to-front by Y)
     final order = List.generate(centers.length, (i) => i)
       ..sort((a, b) => centers[a].dy.compareTo(centers[b].dy));
 
+    final bobbedCenters = List<Offset>.generate(centers.length, (idx) {
+      final bob = sin(phase + idx * 1.1) * 3.0;
+      return centers[idx].translate(0, bob);
+    });
+
     for (final idx in order) {
       final topic = topics[idx];
-      final bob = sin(phase + idx * 1.1) * 3.5;
-      final center = centers[idx].translate(0, bob);
       final isSelected = idx == selectedIndex;
       final stars = starsByTopic[topic.id] ?? 0;
 
       _drawIsland(
         canvas: canvas,
-        center: center,
+        center: bobbedCenters[idx],
         topic: topic,
         isSelected: isSelected,
         stars: stars,
         index: idx,
       );
     }
+
+    // 5. Draw 3D Animated Explorer on top (either running/leaping between islands or idling)
+    if (bobbedCenters.isNotEmpty) {
+      final safeFrom = fromIndex.clamp(0, bobbedCenters.length - 1);
+      final safeTo = toIndex.clamp(0, bobbedCenters.length - 1);
+      final start = bobbedCenters[safeFrom].translate(0, -4);
+      final end = bobbedCenters[safeTo].translate(0, -4);
+      final isMoving = travelT < 0.99 && safeFrom != safeTo;
+      final currentPos = Offset.lerp(start, end, travelT)!;
+      final jumpArc = isMoving ? sin(travelT * pi) * 42.0 : sin(phase * 2.5).abs() * 4.0;
+      final facingRight = isMoving ? (end.dx >= start.dx) : true;
+
+      // Sparkle trail while jumping between islands
+      if (isMoving) {
+        for (var s = 1; s <= 3; s++) {
+          final st = (travelT - s * 0.08).clamp(0.0, 1.0);
+          final sp = Offset.lerp(start, end, st)!;
+          final sj = sin(st * pi) * 42.0;
+          canvas.drawCircle(
+            sp.translate(0, -sj - 8),
+            (4.5 - s).clamp(1.5, 4.0),
+            Paint()..color = const Color(0xFFFEF08A).withValues(alpha: 0.7 - s * 0.18),
+          );
+        }
+      }
+
+      Explorer3DPainter.paint(
+        canvas: canvas,
+        groundPosition: currentPos,
+        jumpHeight: jumpArc,
+        walkPhase: travelT,
+        idlePhase: phase,
+        facingRight: facingRight,
+        isMoving: isMoving,
+        scale: 1.05,
+      );
+    }
   }
 
   void _drawCloud(Canvas canvas, Offset c, double r) {
-    final paint = Paint()..color = Colors.white.withValues(alpha: 0.22);
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.20);
     canvas.drawCircle(c, r, paint);
     canvas.drawCircle(c.translate(-r * 0.8, 4), r * 0.72, paint);
     canvas.drawCircle(c.translate(r * 0.85, 5), r * 0.68, paint);
@@ -200,10 +261,9 @@ class _IsometricWorldPainter extends CustomPainter {
           ? const Color(0xFFD97706)
           : const Color(0xFF0C4A6E).withValues(alpha: 0.5);
 
-      // Tiny extruded isometric plank
-      const rx = 11.0;
-      const ry = 6.0;
-      const h = 5.0;
+      const rx = 10.0;
+      const ry = 5.5;
+      const h = 4.5;
 
       final top = Path()
         ..moveTo(p.dx, p.dy - ry)
@@ -233,16 +293,16 @@ class _IsometricWorldPainter extends CustomPainter {
     required int stars,
     required int index,
   }) {
-    final rx = isSelected ? 54.0 : 46.0;
-    final ry = isSelected ? 27.0 : 23.0;
-    final depth = isSelected ? 22.0 : 18.0;
+    final rx = isSelected ? 52.0 : 44.0;
+    final ry = isSelected ? 25.0 : 21.0;
+    final depth = isSelected ? 20.0 : 16.0;
 
     // Water shadow ring
     canvas.drawOval(
       Rect.fromCenter(
-        center: center.translate(0, depth + 9),
-        width: rx * 2.15,
-        height: ry * 1.9,
+        center: center.translate(0, depth + 8),
+        width: rx * 2.1,
+        height: ry * 1.85,
       ),
       Paint()..color = const Color(0xFF082F49).withValues(alpha: 0.28),
     );
@@ -252,24 +312,23 @@ class _IsometricWorldPainter extends CustomPainter {
       final pulse = 1.0 + sin(phase * 2) * 0.06;
       canvas.drawOval(
         Rect.fromCenter(
-          center: center.translate(0, 4),
-          width: rx * 2.35 * pulse,
-          height: ry * 2.35 * pulse,
+          center: center.translate(0, 3),
+          width: rx * 2.3 * pulse,
+          height: ry * 2.3 * pulse,
         ),
         Paint()
-          ..color = const Color(0xFFFEF08A).withValues(alpha: 0.35)
+          ..color = const Color(0xFFFEF08A).withValues(alpha: 0.38)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 4,
+          ..strokeWidth = 3.5,
       );
     }
 
-    // Isometric diamond vertices
     final topPt = Offset(center.dx, center.dy - ry);
     final rightPt = Offset(center.dx + rx, center.dy);
     final bottomPt = Offset(center.dx, center.dy + ry);
     final leftPt = Offset(center.dx - rx, center.dy);
 
-    // Left cliff face (rock/earth)
+    // Left cliff face
     final leftCliff = Path()
       ..moveTo(leftPt.dx, leftPt.dy)
       ..lineTo(bottomPt.dx, bottomPt.dy)
@@ -278,7 +337,7 @@ class _IsometricWorldPainter extends CustomPainter {
       ..close();
     canvas.drawPath(leftCliff, Paint()..color = const Color(0xFF92400E));
 
-    // Right cliff face (darker shade for 3D lighting)
+    // Right cliff face (darker 3D shading)
     final rightCliff = Path()
       ..moveTo(bottomPt.dx, bottomPt.dy)
       ..lineTo(rightPt.dx, rightPt.dy)
@@ -296,35 +355,33 @@ class _IsometricWorldPainter extends CustomPainter {
       ..close();
     canvas.drawPath(topFace, Paint()..color = topic.primaryColor);
 
-    // Highlight rim on top edge
-    final rimPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.45)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    canvas.drawPath(topFace, rimPaint);
+    // Highlight rim
+    canvas.drawPath(
+      topFace,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
 
-    // Decorative 3D mini prop per island
-    _drawMiniProp(canvas, center.translate(-rx * 0.38, -ry * 0.2), topic.accentColor);
-    _drawMiniProp(canvas, center.translate(rx * 0.34, -ry * 0.1), topic.accentColor);
+    // Decorative 3D mini trees/crystals
+    _drawMiniProp(canvas, center.translate(-rx * 0.42, -ry * 0.18), topic.accentColor);
+    _drawMiniProp(canvas, center.translate(rx * 0.38, -ry * 0.08), topic.accentColor);
 
-    // Explorer avatar standing on selected island
-    if (isSelected) {
-      final hop = sin(phase * 3).abs() * 6;
-      _drawExplorerAvatar(canvas, center.translate(0, -10 - hop));
-    } else {
-      // Stage flag
-      final poleTop = center.translate(0, -24);
+    // Stage flag on non-selected islands
+    if (!isSelected) {
+      final poleTop = center.translate(0, -22);
       canvas.drawLine(
-        center.translate(0, -4),
+        center.translate(0, -3),
         poleTop,
         Paint()
           ..color = Colors.white
-          ..strokeWidth = 2.5,
+          ..strokeWidth = 2.4,
       );
       final flag = Path()
         ..moveTo(poleTop.dx, poleTop.dy)
-        ..lineTo(poleTop.dx + 16, poleTop.dy + 5)
-        ..lineTo(poleTop.dx, poleTop.dy + 11)
+        ..lineTo(poleTop.dx + 15, poleTop.dy + 5)
+        ..lineTo(poleTop.dx, poleTop.dy + 10)
         ..close();
       canvas.drawPath(
         flag,
@@ -351,7 +408,7 @@ class _IsometricWorldPainter extends CustomPainter {
 
     final pillRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
-        center: center.translate(0, ry + depth + 12),
+        center: center.translate(0, ry + depth + 10),
         width: tp.width + 16,
         height: 20,
       ),
@@ -361,8 +418,8 @@ class _IsometricWorldPainter extends CustomPainter {
       pillRect,
       Paint()
         ..color = isSelected
-            ? const Color(0xFF0F172A).withValues(alpha: 0.85)
-            : const Color(0xFF0F172A).withValues(alpha: 0.55),
+            ? const Color(0xFF0F172A).withValues(alpha: 0.88)
+            : const Color(0xFF0F172A).withValues(alpha: 0.56),
     );
     tp.paint(
       canvas,
@@ -374,45 +431,16 @@ class _IsometricWorldPainter extends CustomPainter {
   }
 
   void _drawMiniProp(Canvas canvas, Offset base, Color accent) {
-    // Little 3D pine / crystal prism
-    final trunk = Paint()..color = const Color(0xFF78350F);
-    canvas.drawRect(Rect.fromLTWH(base.dx - 2, base.dy - 6, 4, 6), trunk);
+    canvas.drawRect(
+      Rect.fromLTWH(base.dx - 2, base.dy - 5, 4, 5),
+      Paint()..color = const Color(0xFF78350F),
+    );
     final crown = Path()
-      ..moveTo(base.dx, base.dy - 22)
-      ..lineTo(base.dx + 8, base.dy - 6)
-      ..lineTo(base.dx - 8, base.dy - 6)
+      ..moveTo(base.dx, base.dy - 20)
+      ..lineTo(base.dx + 7.5, base.dy - 5)
+      ..lineTo(base.dx - 7.5, base.dy - 5)
       ..close();
     canvas.drawPath(crown, Paint()..color = accent);
-  }
-
-  void _drawExplorerAvatar(Canvas canvas, Offset feet) {
-    // Cape / Body
-    final bodyRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: feet.translate(0, -10), width: 18, height: 18),
-      const Radius.circular(6),
-    );
-    canvas.drawRRect(bodyRect, Paint()..color = const Color(0xFFF97316));
-
-    // Head
-    canvas.drawCircle(
-      feet.translate(0, -24),
-      9.5,
-      Paint()..color = const Color(0xFFFDE68A),
-    );
-
-    // Explorer hat
-    final hat = Path()
-      ..moveTo(feet.dx - 11, feet.dy - 29)
-      ..lineTo(feet.dx + 11, feet.dy - 29)
-      ..lineTo(feet.dx + 6, feet.dy - 36)
-      ..lineTo(feet.dx - 6, feet.dy - 36)
-      ..close();
-    canvas.drawPath(hat, Paint()..color = const Color(0xFF1E293B));
-
-    // Eyes
-    final eyePaint = Paint()..color = const Color(0xFF0F172A);
-    canvas.drawCircle(feet.translate(-3, -24), 1.5, eyePaint);
-    canvas.drawCircle(feet.translate(3, -24), 1.5, eyePaint);
   }
 
   @override

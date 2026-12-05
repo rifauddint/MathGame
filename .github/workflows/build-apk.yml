@@ -1,4 +1,4 @@
-name: Build & Release Android APK
+name: Build Web Preview & Android APK
 
 on:
   push:
@@ -8,8 +8,52 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
 
 jobs:
+  build-web:
+    name: Build & Deploy Web Preview (GitHub Pages)
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build Flutter Web
+        run: flutter build web --release --base-href /MathGame/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
   build-android:
     name: Build Android Release APK
     runs-on: ubuntu-latest
@@ -53,8 +97,9 @@ jobs:
           tag_name: latest
           name: Pulau Matematika Ajaib (Android APK)
           body: |
-            Build otomatis **Pulau Matematika Ajaib** untuk Android.
+            Build otomatis **Pulau Matematika Ajaib** untuk Android & Web.
 
+            - **Live Web Preview**: https://rifauddint.github.io/MathGame/
             - **Kurikulum default**: Kelas 5 SD (dapat diganti di Mode Orang Tua)
             - **PIN Mode Orang Tua awal**: `1234`
 

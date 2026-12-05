@@ -38,147 +38,151 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
         final nextStage = state.getNextStageForTopic(selectedTopic.id);
 
         return Scaffold(
-          body: Stack(
-            children: [
-              // Fullscreen interactive 2.5D isometric island world
-              Positioned.fill(
-                child: IsometricWorldCanvas(
-                  topics: topics,
-                  selectedIndex: _selectedIslandIndex,
-                  starsByTopic: starsByTopic,
-                  onSelectIsland: (idx) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _selectedIslandIndex = idx);
-                  },
-                ),
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF0EA5E9),
+                  Color(0xFF0284C7),
+                  Color(0xFF0369A1),
+                ],
               ),
-
-              // Top HUD (Child Profile, Grade Pill, Stars, Trophy, Parent Mode)
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          // Child profile pill
-                          GestureDetector(
-                            onTap: () => _openTrophyRoom(context),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.94),
-                                borderRadius: BorderRadius.circular(18),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Colors.black12,
-                                    blurRadius: 8,
-                                    offset: Offset(0, 3),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const CircleAvatar(
-                                    radius: 15,
-                                    backgroundColor: AppTheme.coral,
-                                    child: Text('🧭', style: TextStyle(fontSize: 16)),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        state.settings.childName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 13,
-                                          color: AppTheme.inkDark,
-                                        ),
-                                      ),
-                                      Text(
-                                        state.activeGrade.name,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.oceanMid,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          // Stars badge
-                          _hudChip(
-                            icon: Icons.star_rounded,
-                            iconColor: AppTheme.amber,
-                            label: '${state.totalStars}',
-                            onTap: () => _openTrophyRoom(context),
-                          ),
-                          const SizedBox(width: 8),
-                          // Parent mode button
-                          Material(
-                            color: const Color(0xFF0F172A).withValues(alpha: 0.88),
-                            borderRadius: BorderRadius.circular(16),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () => _openParentMode(context),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
+            ),
+            child: SafeArea(
+              child: Column(
+                children: [
+                  // 1. Top HUD (Child Profile, Grade Pill, Stars, Parent Mode)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            GestureDetector(
+                              onTap: () => _openTrophyRoom(context),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
-                                  vertical: 9,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(18),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Colors.black12,
+                                      blurRadius: 8,
+                                      offset: Offset(0, 3),
+                                    ),
+                                  ],
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      Icons.admin_panel_settings_rounded,
-                                      color: Colors.white,
-                                      size: 18,
+                                    const CircleAvatar(
+                                      radius: 14,
+                                      backgroundColor: AppTheme.coral,
+                                      child: Text('🧭', style: TextStyle(fontSize: 15)),
                                     ),
-                                    SizedBox(width: 5),
-                                    Text(
-                                      'Orang Tua',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12,
-                                      ),
+                                    const SizedBox(width: 8),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          state.settings.childName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                            color: AppTheme.inkDark,
+                                          ),
+                                        ),
+                                        Text(
+                                          state.activeGrade.name,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.oceanMid,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      // Daily mission progress strip
-                      _DailyGoalStrip(
-                        current: state.todayQuestionsCount,
-                        goal: state.settings.dailyGoalQuestions,
-                        streak: state.currentStreakDays,
-                      ),
-                    ],
+                            const Spacer(),
+                            _hudChip(
+                              icon: Icons.star_rounded,
+                              iconColor: AppTheme.amber,
+                              label: '${state.totalStars}',
+                              onTap: () => _openTrophyRoom(context),
+                            ),
+                            const SizedBox(width: 8),
+                            Material(
+                              color: const Color(0xFF0F172A).withValues(alpha: 0.88),
+                              borderRadius: BorderRadius.circular(16),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: () => _openParentMode(context),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 9,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.admin_panel_settings_rounded,
+                                        color: Colors.white,
+                                        size: 18,
+                                      ),
+                                      SizedBox(width: 5),
+                                      Text(
+                                        'Orang Tua',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        _DailyGoalStrip(
+                          current: state.todayQuestionsCount,
+                          goal: state.settings.dailyGoalQuestions,
+                          streak: state.currentStreakDays,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
 
-              // Bottom Island Action Card
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                  // 2. Unobstructed Interactive 2.5D/3D Island World Map
+                  // Placed inside Expanded so Island 1 is NEVER covered by the bottom card!
+                  Expanded(
+                    child: IsometricWorldCanvas(
+                      topics: topics,
+                      selectedIndex: _selectedIslandIndex,
+                      starsByTopic: starsByTopic,
+                      onSelectIsland: (idx) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _selectedIslandIndex = idx);
+                      },
+                    ),
+                  ),
+
+                  // 3. Bottom Island Action Card (never overlaps islands)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                     child: _SelectedIslandCard(
                       topic: selectedTopic,
                       appState: state,
@@ -190,9 +194,9 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
@@ -285,14 +289,14 @@ class _DailyGoalStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final progress = (current / (goal == 0 ? 1 : goal)).clamp(0.0, 1.0);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.90),
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.white.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          const Icon(Icons.bolt_rounded, color: AppTheme.amber, size: 20),
+          const Icon(Icons.bolt_rounded, color: AppTheme.amber, size: 18),
           const SizedBox(width: 6),
           Expanded(
             child: Column(
@@ -319,12 +323,12 @@ class _DailyGoalStrip extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
                     value: progress,
-                    minHeight: 7,
+                    minHeight: 6,
                     backgroundColor: const Color(0xFFE2E8F0),
                     valueColor: const AlwaysStoppedAnimation(AppTheme.emerald),
                   ),
@@ -332,9 +336,9 @@ class _DailyGoalStrip extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               color: AppTheme.coral.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
@@ -370,15 +374,15 @@ class _SelectedIslandCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: const [
           BoxShadow(
             color: Colors.black26,
-            blurRadius: 18,
-            offset: Offset(0, 8),
+            blurRadius: 16,
+            offset: Offset(0, 6),
           ),
         ],
       ),
@@ -389,14 +393,14 @@ class _SelectedIslandCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
                   color: topic.primaryColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(topic.icon, color: topic.primaryColor, size: 26),
+                child: Icon(topic.icon, color: topic.primaryColor, size: 24),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -404,7 +408,7 @@ class _SelectedIslandCard extends StatelessWidget {
                     Text(
                       topic.islandName,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
                         color: topic.primaryColor,
                       ),
@@ -412,7 +416,7 @@ class _SelectedIslandCard extends StatelessWidget {
                     Text(
                       topic.title,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.w900,
                         color: AppTheme.inkDark,
                       ),
@@ -422,7 +426,7 @@ class _SelectedIslandCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         color: AppTheme.inkMuted,
                       ),
                     ),
@@ -431,8 +435,7 @@ class _SelectedIslandCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          // 5 stage selector pills
+          const SizedBox(height: 10),
           Row(
             children: List.generate(topic.stageCount, (idx) {
               final stage = idx + 1;
@@ -443,12 +446,12 @@ class _SelectedIslandCard extends StatelessWidget {
                   onTap: () => onStartStage(stage),
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 3),
-                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     decoration: BoxDecoration(
                       color: isNext
                           ? topic.primaryColor.withValues(alpha: 0.15)
                           : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: isNext ? topic.primaryColor : Colors.transparent,
                         width: 1.5,
@@ -484,7 +487,7 @@ class _SelectedIslandCard extends StatelessWidget {
               );
             }),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
@@ -492,9 +495,9 @@ class _SelectedIslandCard extends StatelessWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: topic.primaryColor,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(vertical: 12),
               ),
-              icon: const Icon(Icons.play_arrow_rounded, size: 24),
+              icon: const Icon(Icons.play_arrow_rounded, size: 22),
               label: Text('Bangun Jembatan • Level $nextStage'),
             ),
           ),
