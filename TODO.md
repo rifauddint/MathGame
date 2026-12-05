@@ -1,0 +1,61 @@
+# TODO & Roadmap — Pulau Matematika Ajaib (`MathGame`)
+
+Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengembangan bisa dilanjutkan dengan mulus baik di lokal maupun via remote/cloud.
+
+---
+
+## Sudah Selesai (Done)
+
+### 1. Mode Mini-Game **Wonder 2.5D** (*Mario-Wonder-Inspired Side-Scroller*)
+- [x] **Engine & Physics Pro** ([wonder_adventure_screen.dart](lib/screens/wonder_adventure_screen.dart), [wonder_level_builder.dart](lib/game/wonder_level_builder.dart)):
+  - Coyote time (`0.12s`), jump buffering (`0.12s`), variable jump height, asymmetric fall gravity (`1.55x`), apex hang, dan look-ahead camera.
+  - Game loop 60 FPS mulus memakai `ValueNotifier` + `CustomPaint(repaint: ...)` (tidak rebuild `Scaffold` tiap frame) dan tracking tombol `Set<LogicalKeyboardKey>`.
+  - Loading gate (`_assetsReady`) sehingga tidak ada kedipan bentuk primitif saat awal masuk stage.
+- [x] **Desain Level 2 Bagian Terpisah (Nol Tabrakan Soal vs Platforming)**:
+  - **Bagian A (Area Parkour)**: 5 pola dinamis bergilir per zona & level (*Tangga Trampolin*, *Jembatan Langit + Wonder Flower*, *Lift Kristal + Cincin Turbo*, *Lompatan Awan Rapuh*, *Taman Trampolin Ganda*).
+  - **Bagian B (Arena Jawab Soal)**: 3 variasi panggung statis (*Lengkungan Klasik*, *Podium Kembar*, *Teras Kiri–Kanan*), bebas dari platform bergerak, slime, trampolin, & cincin turbo.
+  - **5 Tema Biome per Level (Lv 1–5)**: *Pantai Cerah*, *Senja Emas*, *Langit Awan*, *Malam Berbintang*, *Puncak Pelangi*.
+- [x] **Aset PixelLab Kohesif & Hemat Token** (semua statis di `assets/sprites/`, **0 API call saat runtime**):
+  - **3 Karakter Humanoid 92×92 Seragam (4 State: `idle` 4f, `walk` 8f, `jump` 4f, `hurt` 4f)**:
+    - Bima (`explorer_states_spritesheet.png`), Lina (`lina_states_spritesheet.png`), Robo-Pi (`robopi_states_spritesheet.png`).
+  - **Profil & Edit Karakter** ([character_profile_dialog.dart](lib/widgets/character_profile_dialog.dart)): ganti nama & pilih karakter dengan preview animasi jalan langsung.
+  - **2 Sidescroller Tileset 32×32**: `island_ground_tileset.png` & `sky_platform_tileset.png`.
+  - **Pixel-Art Sky Backdrop & Map Objects**: `wonder_sky_bg.png`, `gate_arch.png` (animasi tenggelam mulus saat terbuka), `grass_tree.png`, `cloud_platform.png`, `props_spritesheet.png` (`bounce_pad`, `crystal_gate`, `island_tree`, `booster_ring`), `wonder_spritesheet.png` (slime, koin, Wonder Flower, peti harta).
+- [x] **Visual Soal di Langit (`MathVisualWidget`)**:
+  - Kartu awan `Gambar Soal` muncul otomatis di pojok kanan atas untuk soal bergambar (kubus 3D, bangun datar 2D, pecahan, diagram batang, lintasan kecepatan) dengan tombol lipat/buka.
+- [x] **Offline SFX & Layout Responsif**:
+  - Terintegrasi dengan `SoundService` (`jump`, `correct`, `wrong`, `victory`, `tap`) dan tombol mute dari `origin/main`.
+- [x] **Automated Tests & Skills**:
+  - Workspace skills terpasang: `.agents/skills/2d-games/SKILL.md` & `.agents/skills/platformer/SKILL.md`.
+  - `flutter analyze`: 0 issues; `flutter test`: **10/10 lulus** (`test/widget_test.dart` + `test/wonder_level_test.dart` yang mengaudit fisika lompat, headroom blok, jangkauan platform, 5 biome, & nol tabrakan Arena Soal).
+
+---
+
+## TODO — Pekerjaan Lanjutan (Next Steps)
+
+### Prioritas Tinggi (UX & Gameplay Polish)
+- [ ] **Responsivitas HP Kecil untuk Kartu Awan `Gambar Soal`**:
+  - Uji tampilan kartu `Gambar Soal` di layar HP portrait/landscape kecil; tambahkan opsi tap untuk *zoom modal* jika anak ingin melihat gambar kubus 3D / bangun datar lebih besar.
+- [ ] **Tombol Pause & Ulangi Stage di Wonder 2.5D**:
+  - Tambahkan dialog Pause (Lanjut, Ulangi Level, Ganti Karakter, Kembali ke Peta) agar anak tidak kehilangan fokus saat jeda.
+- [ ] **Variasi SFX & BGM Ringan**:
+  - Tambahkan bunyi khusus untuk ambil koin, injak slime (`BOING`), jamur trampolin, cincin turbo, dan aktivasi **Wonder Mode** (plus opsional BGM chiptune ceria yang bisa di-mute).
+- [ ] **Integrasi Koin Wonder 2.5D ke Progres & Hadiah**:
+  - Simpan total koin bintang yang dikumpulkan di Wonder 2.5D ke `AppState` agar bisa dipakai membuka lencana/aksesoris di Ruang Trofi.
+
+### Prioritas Menengah (Variasi Konten & Tantangan)
+- [ ] **Variasi Musuh Tambahan**:
+  - Tambahkan 1–2 variasi musuh ramah anak (misal: kepiting pantai atau burung awan terbang) untuk Lv 3–5, tetap di luar Arena Soal.
+- [ ] **Stage 5 Mini-Boss Pulau**:
+  - Di akhir Lv 5, tambahkan Guardian Pulau yang harus dikalahkan dengan menjawab 3 soal berturut-turut untuk membuka peti harta raksasa.
+- [ ] **Dukungan Kontrol Swipe / Tap-to-Block Opsional**:
+  - Evaluasi apakah anak lebih nyaman dengan tombol `KIRI/KANAN/LOMPAT` saat ini atau perlu opsi ukuran tombol di pengaturan.
+
+### Catatan Teknis untuk Sesi Remote / CI
+- **Jangan commit `.env`** (token PixelLab hanya lokal; gunakan aset statis di `assets/sprites/`).
+- Setiap perubahan fisika atau layout level di `WonderLevelBuilder`, wajib jalankan:
+  ```bash
+  flutter analyze
+  flutter test
+  ```
+- Untuk build Android lokal di Windows lintas drive (`C:` vs `N:`), `kotlin.incremental=false` sudah terpasang di `android/gradle.properties`.

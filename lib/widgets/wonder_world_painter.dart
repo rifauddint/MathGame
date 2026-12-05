@@ -319,6 +319,7 @@ class FloatingPopup {
 
 class WonderWorldPainter extends CustomPainter {
   WonderWorldPainter({
+    super.repaint,
     required this.spriteSheet,
     required this.characterSheet,
     required this.explorerStateSheet,
@@ -360,6 +361,7 @@ class WonderWorldPainter extends CustomPainter {
     required this.gatePositions,
     required this.arenaStartXs,
     required this.openedGates,
+    required this.gateOpenProgress,
     required this.activeZoneIndex,
     required this.goalX,
     required this.goalReached,
@@ -407,6 +409,7 @@ class WonderWorldPainter extends CustomPainter {
   final List<double> gatePositions;
   final List<double> arenaStartXs;
   final Set<int> openedGates;
+  final Map<int, double> gateOpenProgress;
   final int activeZoneIndex;
   final double goalX;
   final bool goalReached;
@@ -689,11 +692,12 @@ class WonderWorldPainter extends CustomPainter {
       if (sx < -120 || sx > size.width + 120) continue;
       final drawH = 104.0 * prop.scale;
       if (grassTreeImg != null) {
-        // Plant trunk flush into grass with soft atmospheric depth tint so gameplay pops in front
-        final dst = Rect.fromCenter(
-          center: Offset(sx, groundY - drawH * 0.43),
-          width: drawH,
-          height: drawH,
+        // Plant trunk deeply flush into grass (bottom at groundY + 7)
+        final dst = Rect.fromLTWH(
+          sx - drawH / 2,
+          groundY + 7 - drawH,
+          drawH,
+          drawH,
         );
         canvas.drawImageRect(
           grassTreeImg!,
@@ -706,13 +710,13 @@ class WonderWorldPainter extends CustomPainter {
           dst,
           Paint()
             ..filterQuality = FilterQuality.none
-            ..color = Colors.white.withValues(alpha: 0.92),
+            ..color = Colors.white.withValues(alpha: 0.94),
         );
       } else if (propsSheet != null) {
         _drawPropSprite(
           canvas,
           index: prop.propIndex,
-          center: Offset(sx, groundY - drawH * 0.44),
+          center: Offset(sx, groundY + 4 - drawH * 0.5),
           drawSize: drawH,
           scaleX: 1.0,
           scaleY: 1.0,
@@ -791,35 +795,32 @@ class WonderWorldPainter extends CustomPainter {
   void _drawAnswerArenaMarkers(Canvas canvas, Size size, double groundY) {
     for (int i = 0; i < arenaStartXs.length; i++) {
       final startX = arenaStartXs[i] - cameraX;
-      final endX = (i < gatePositions.length ? gatePositions[i] : arenaStartXs[i] + 520) - cameraX;
-      if (endX < -40 || startX > size.width + 40) continue;
+      if (startX < -80 || startX > size.width + 80) continue;
 
       final solved = openedGates.contains(i);
 
-      // Subtle glowing stage mat on top of the 2.5D grass so kids clearly see the Answer Arena
-      final matRect = RRect.fromRectAndRadius(
-        Rect.fromLTRB(startX - 10, groundY - 15, endX - 18, groundY - 1),
-        const Radius.circular(6),
-      );
-      canvas.drawRRect(
-        matRect,
-        Paint()
-          ..color = (solved ? const Color(0xFF10B981) : const Color(0xFFF59E0B))
-              .withValues(alpha: 0.28),
-      );
-
-      // Small cute signpost at arena entrance
+      // Cute wooden signpost firmly planted INTO the grass (bottom at groundY + 4, no floating!)
       final postX = startX - 6;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(postX - 3, groundY - 48, 6, 36),
+          Rect.fromLTWH(postX - 3.5, groundY - 46, 7, 50),
           const Radius.circular(3),
         ),
-        Paint()..color = const Color(0xFF92400E),
+        Paint()..color = const Color(0xFF78350F),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(postX - 3.5, groundY - 46, 7, 50),
+          const Radius.circular(3),
+        ),
+        Paint()
+          ..color = const Color(0xFF451A03)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
       );
       final signRect = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(postX, groundY - 54), width: 58, height: 22),
-        const Radius.circular(8),
+        Rect.fromCenter(center: Offset(postX, groundY - 52), width: 60, height: 22),
+        const Radius.circular(6),
       );
       canvas.drawRRect(
         signRect,
@@ -828,9 +829,9 @@ class WonderWorldPainter extends CustomPainter {
       canvas.drawRRect(
         signRect,
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.85)
+          ..color = const Color(0xFF451A03)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
+          ..strokeWidth = 2.0,
       );
       final tp = TextPainter(
         text: TextSpan(
@@ -843,7 +844,7 @@ class WonderWorldPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(postX - tp.width / 2, groundY - 54 - tp.height / 2));
+      tp.paint(canvas, Offset(postX - tp.width / 2, groundY - 52 - tp.height / 2));
     }
   }
 
@@ -1049,10 +1050,11 @@ class WonderWorldPainter extends CustomPainter {
         final scaleX = 1.0 + squash * 0.35;
         final scaleY = 1.0 - squash * 0.42;
         const drawSize = 54.0;
+        // Firmly rooted into the grass (no floating gap!)
         _drawPropSprite(
           canvas,
           index: WonderPropIndex.bouncePad,
-          center: Offset(sx, baseY - drawSize * 0.44 * scaleY),
+          center: Offset(sx, baseY + 5 - drawSize * 0.5 * scaleY),
           drawSize: drawSize,
           scaleX: scaleX,
           scaleY: scaleY,
@@ -1132,7 +1134,9 @@ class WonderWorldPainter extends CustomPainter {
     for (int i = 0; i < gatePositions.length; i++) {
       final screenX = gatePositions[i] - cameraX;
       if (screenX < -80 || screenX > size.width + 80) continue;
-      final isOpen = openedGates.contains(i);
+      final progress = (gateOpenProgress[i] ?? (openedGates.contains(i) ? 1.0 : 0.0))
+          .clamp(0.0, 1.0);
+      if (progress >= 1.0) continue; // Fully sunk cleanly into the ground!
 
       if (gateArchImg != null) {
         final src = Rect.fromLTWH(
@@ -1141,67 +1145,76 @@ class WonderWorldPainter extends CustomPainter {
           gateArchImg!.width.toDouble(),
           gateArchImg!.height.toDouble(),
         );
-        if (isOpen) {
-          // Opened gate: lowered stone plinth (clean & passable)
-          canvas.drawImageRect(
-            gateArchImg!,
-            Rect.fromLTWH(
-              0,
-              gateArchImg!.height * 0.68,
-              gateArchImg!.width.toDouble(),
-              gateArchImg!.height * 0.32,
-            ),
-            Rect.fromCenter(center: Offset(screenX, groundY - 12), width: 64, height: 28),
-            Paint()..filterQuality = FilterQuality.none,
-          );
-          continue;
-        }
-
-        // Single clean sandstone & emerald obelisk gate (no weird vertical beam!)
         const drawW = 82.0;
         const drawH = 124.0;
+        // Smooth ease-in sink downward into the earth + subtle stone rumble while opening
+        final eased = progress * progress;
+        final sinkY = eased * (drawH + 14.0);
+        final rumbleX =
+            (progress > 0.0 && progress < 0.85) ? sin(time * 55) * 3.0 : 0.0;
+
+        // Clip right at groundY + 4 so the obelisk genuinely sinks INTO the grass!
+        canvas.save();
+        canvas.clipRect(Rect.fromLTWH(screenX - drawW, 0, drawW * 2, groundY + 4));
         canvas.drawImageRect(
           gateArchImg!,
           src,
-          Rect.fromCenter(
-            center: Offset(screenX, groundY - drawH * 0.44),
-            width: drawW,
-            height: drawH,
+          Rect.fromLTWH(
+            screenX + rumbleX - drawW / 2,
+            groundY + 7 - drawH + sinkY,
+            drawW,
+            drawH,
           ),
           Paint()..filterQuality = FilterQuality.none,
         );
+        canvas.restore();
 
-        // Crisp floating golden lock badge so kids immediately see it's locked until solved
-        final bob = sin(time * 4.2) * 3.5;
-        final badgeCenter = Offset(screenX, groundY - drawH - 12 + bob);
-        final badgeRect = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: badgeCenter, width: 30, height: 30),
-          const Radius.circular(8),
-        );
-        canvas.drawRRect(badgeRect.shift(const Offset(0, 3)), Paint()..color = const Color(0xFF78350F));
-        canvas.drawRRect(badgeRect, Paint()..color = const Color(0xFFF59E0B));
-        canvas.drawRRect(
-          badgeRect,
-          Paint()
-            ..color = const Color(0xFFFEF08A)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.0,
-        );
-        final lockTp = TextPainter(
-          text: const TextSpan(
-            text: '🔒',
-            style: TextStyle(fontSize: 14),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        lockTp.paint(
-          canvas,
-          Offset(badgeCenter.dx - lockTp.width / 2, badgeCenter.dy - lockTp.height / 2),
-        );
+        // Crisp floating golden lock badge fades out quickly once unlocked
+        final lockAlpha = (1.0 - progress * 3.5).clamp(0.0, 1.0);
+        if (lockAlpha > 0.02) {
+          final bob = sin(time * 4.2) * 3.5;
+          final badgeCenter = Offset(screenX, groundY - drawH - 6 + bob);
+          final badgeRect = RRect.fromRectAndRadius(
+            Rect.fromCenter(center: badgeCenter, width: 30, height: 30),
+            const Radius.circular(8),
+          );
+          canvas.drawRRect(
+            badgeRect.shift(const Offset(0, 3)),
+            Paint()..color = const Color(0xFF78350F).withValues(alpha: lockAlpha),
+          );
+          canvas.drawRRect(
+            badgeRect,
+            Paint()..color = const Color(0xFFF59E0B).withValues(alpha: lockAlpha),
+          );
+          canvas.drawRRect(
+            badgeRect,
+            Paint()
+              ..color = const Color(0xFFFEF08A).withValues(alpha: lockAlpha)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.0,
+          );
+          final lockTp = TextPainter(
+            text: TextSpan(
+              text: '🔒',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.white.withValues(alpha: lockAlpha),
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          lockTp.paint(
+            canvas,
+            Offset(
+              badgeCenter.dx - lockTp.width / 2,
+              badgeCenter.dy - lockTp.height / 2,
+            ),
+          );
+        }
         continue;
       }
 
-      if (isOpen) continue;
+      if (progress > 0.5) continue;
       final pulse = 0.75 + 0.25 * sin(time * 6);
       final barrierRect = Rect.fromLTWH(screenX - 10, groundY - 190, 20, 186);
       canvas.drawRRect(

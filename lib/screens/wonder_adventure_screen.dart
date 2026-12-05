@@ -13,6 +13,7 @@ import '../models/question.dart';
 import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/math_visual_widget.dart';
 import '../widgets/wonder_world_painter.dart';
 
 class WonderAdventureScreen extends StatefulWidget {
@@ -59,6 +60,13 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   ui.Image? _gateArchImg;
   ui.Image? _grassTreeImg;
   ui.Image? _cloudPlatformImg;
+  bool _assetsReady = false;
+  final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
+  final Set<LogicalKeyboardKey> _heldKeys = {};
+  final Map<int, double> _gateOpenProgress = {};
+  bool _showVisualCloud = true;
+  bool _wasInArena = false;
+  int _lastWonderSecond = 0;
   Duration _lastTick = Duration.zero;
   double _time = 0;
 
@@ -156,54 +164,6 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   }
 
   Future<void> _loadSpriteSheet() async {
-    try {
-      final data = await rootBundle.load('assets/sprites/wonder_spritesheet.png');
-      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-      final frame = await codec.getNextFrame();
-      if (mounted) {
-        setState(() => _spriteSheet = frame.image);
-      }
-    } catch (_) {}
-
-    try {
-      final char = MathCharacter.byIndex(widget.appState.settings.avatarIndex);
-      final eData = await rootBundle.load(char.spriteSheetAsset);
-      final eCodec = await ui.instantiateImageCodec(eData.buffer.asUint8List());
-      final eFrame = await eCodec.getNextFrame();
-      if (mounted) {
-        setState(() => _explorerStateSheet = eFrame.image);
-      }
-    } catch (_) {}
-
-    try {
-      final gData =
-          await rootBundle.load('assets/sprites/island_ground_tileset.png');
-      final gCodec = await ui.instantiateImageCodec(gData.buffer.asUint8List());
-      final gFrame = await gCodec.getNextFrame();
-      if (mounted) {
-        setState(() => _groundTileset = gFrame.image);
-      }
-    } catch (_) {}
-
-    try {
-      final sData =
-          await rootBundle.load('assets/sprites/sky_platform_tileset.png');
-      final sCodec = await ui.instantiateImageCodec(sData.buffer.asUint8List());
-      final sFrame = await sCodec.getNextFrame();
-      if (mounted) {
-        setState(() => _skyPlatformTileset = sFrame.image);
-      }
-    } catch (_) {}
-
-    try {
-      final pData = await rootBundle.load('assets/sprites/props_spritesheet.png');
-      final pCodec = await ui.instantiateImageCodec(pData.buffer.asUint8List());
-      final pFrame = await pCodec.getNextFrame();
-      if (mounted) {
-        setState(() => _propsSheet = pFrame.image);
-      }
-    } catch (_) {}
-
     Future<ui.Image?> loadImg(String path) async {
       try {
         final d = await rootBundle.load(path);
@@ -214,26 +174,45 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       }
     }
 
-    final extras = await Future.wait([
+    final char = MathCharacter.byIndex(widget.appState.settings.avatarIndex);
+    final loaded = await Future.wait([
+      loadImg('assets/sprites/wonder_spritesheet.png'),
+      loadImg(char.spriteSheetAsset),
+      loadImg('assets/sprites/island_ground_tileset.png'),
+      loadImg('assets/sprites/sky_platform_tileset.png'),
+      loadImg('assets/sprites/props_spritesheet.png'),
       loadImg('assets/sprites/wonder_sky_bg.png'),
       loadImg('assets/sprites/gate_arch.png'),
       loadImg('assets/sprites/grass_tree.png'),
       loadImg('assets/sprites/cloud_platform.png'),
     ]);
-    if (mounted) {
-      setState(() {
-        _skyBg = extras[0];
-        _gateArchImg = extras[1];
-        _grassTreeImg = extras[2];
-        _cloudPlatformImg = extras[3];
-      });
+
+    if (!mounted) {
+      for (final img in loaded) {
+        img?.dispose();
+      }
+      return;
     }
+
+    setState(() {
+      _spriteSheet = loaded[0];
+      _explorerStateSheet = loaded[1];
+      _groundTileset = loaded[2];
+      _skyPlatformTileset = loaded[3];
+      _propsSheet = loaded[4];
+      _skyBg = loaded[5];
+      _gateArchImg = loaded[6];
+      _grassTreeImg = loaded[7];
+      _cloudPlatformImg = loaded[8];
+      _assetsReady = true;
+    });
   }
 
   @override
   void dispose() {
     _ticker.dispose();
     _focusNode.dispose();
+    _paintTick.dispose();
     _spriteSheet?.dispose();
     _characterSheet?.dispose();
     _explorerStateSheet?.dispose();
@@ -301,16 +280,54 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _lastTick = elapsed;
       return;
     }
-    final dt = ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    final dt = ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, 0.04);
     _lastTick = elapsed;
     _time += dt;
 
-    if (!_finished) {
-      _updatePhysics(dt);
-    }
+    if (_assetsReady && !_finished) {
+      final prevZone = _activeZone;
+      final prevCoins = _coinsEarned;
+      final prevWonder = _wonderMode;
+      final prevBanner = _statusBanner;
+      final prevHint = _showHint;
 
-    if (mounted) {
-      setState(() {});
+      _updatePhysics(dt);
+
+      // Animate unlocked crystal obelisk gates smoothly sinking into the earth!
+      for (final gateIdx in _openedGates) {
+        final cur = _gateOpenProgress[gateIdx] ?? 0.0;
+        if (cur < 1.0) {
+          final next = (cur + dt / 0.68).clamp(0.0, 1.0);
+          _gateOpenProgress[gateIdx] = next;
+          if (cur < 0.85 && _rng.nextDouble() < 0.35) {
+            _spawnBurst(_gatePositions[gateIdx], 10, const [
+              Color(0xFF4ADE80),
+              Color(0xFFFDE047),
+              Color(0xFFD97706),
+            ], count: 2);
+          }
+        }
+      }
+
+      // Repaint ONLY the game canvas at 60 FPS (zero full-Scaffold rebuild jitter!)
+      _paintTick.value++;
+
+      // Rebuild HUD only when HUD-visible state actually changed
+      final nowInArena = _activeZone < _arenaStartXs.length &&
+          _heroX >= _arenaStartXs[_activeZone] - 20;
+      final wonderSec = _wonderMode ? _wonderTimer.ceil() : 0;
+      if (mounted &&
+          (prevZone != _activeZone ||
+              prevCoins != _coinsEarned ||
+              prevWonder != _wonderMode ||
+              prevBanner != _statusBanner ||
+              prevHint != _showHint ||
+              nowInArena != _wasInArena ||
+              wonderSec != _lastWonderSecond)) {
+        _wasInArena = nowInArena;
+        _lastWonderSecond = wonderSec;
+        setState(() {});
+      }
     }
   }
 
@@ -364,18 +381,27 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _heroY = _standingPlatform!.worldY;
     }
 
-    // 1. Horizontal movement
+    // 1. Smooth frame-rate-independent horizontal movement (zero stutter!)
+    final movingLeft = _leftHeld ||
+        _heldKeys.contains(LogicalKeyboardKey.arrowLeft) ||
+        _heldKeys.contains(LogicalKeyboardKey.keyA);
+    final movingRight = _rightHeld ||
+        _heldKeys.contains(LogicalKeyboardKey.arrowRight) ||
+        _heldKeys.contains(LogicalKeyboardKey.keyD);
+
     double targetVx = 0;
     if (!_goalReached) {
-      if (_leftHeld && !_rightHeld) {
+      if (movingLeft && !movingRight) {
         targetVx = -_moveSpeed;
         _facingRight = false;
-      } else if (_rightHeld && !_leftHeld) {
+      } else if (movingRight && !movingLeft) {
         targetVx = _moveSpeed;
         _facingRight = true;
       }
     }
-    _heroVx = ui.lerpDouble(_heroVx, targetVx, (dt * 14).clamp(0.0, 1.0))!;
+    final vxBlend = 1.0 - exp(-18.0 * dt);
+    _heroVx = ui.lerpDouble(_heroVx, targetVx, vxBlend)!;
+    if (_heroVx.abs() < 2.0 && targetVx == 0) _heroVx = 0;
     double nextX = _heroX + _heroVx * dt;
 
     // World left boundary & locked gate collision
@@ -758,10 +784,11 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       if (pop.life <= 0) _popups.removeAt(i);
     }
 
-    // 10. Smooth look-ahead camera follow (from 2d-games skill)
+    // 10. Butter-smooth exponential look-ahead camera follow
     final lookAhead = _facingRight ? 55.0 : -35.0;
     final desiredCamera = (_heroX - 180 + lookAhead).clamp(0.0, _goalX - 160);
-    _cameraX = ui.lerpDouble(_cameraX, desiredCamera, (dt * 6.5).clamp(0.0, 1.0))!;
+    final camBlend = 1.0 - exp(-8.0 * dt);
+    _cameraX = ui.lerpDouble(_cameraX, desiredCamera, camBlend)!;
   }
 
   void _onBlockBonked(WonderAnswerBlock block) {
@@ -889,15 +916,17 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    final isDown = event is KeyDownEvent || event is KeyRepeatEvent;
     final key = event.logicalKey;
 
-    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyA) {
-      _leftHeld = isDown;
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.keyD) {
-      _rightHeld = isDown;
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.keyA ||
+        key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.keyD) {
+      if (event is KeyDownEvent) {
+        _heldKeys.add(key);
+      } else if (event is KeyUpEvent) {
+        _heldKeys.remove(key);
+      }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.space ||
@@ -937,63 +966,227 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
               Expanded(
                 child: Stack(
                   children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: WonderWorldPainter(
-                          spriteSheet: _spriteSheet,
-                          characterSheet: _characterSheet,
-                          explorerStateSheet: _explorerStateSheet,
-                          groundTileset: _groundTileset,
-                          skyPlatformTileset: _skyPlatformTileset,
-                          propsSheet: _propsSheet,
-                          skyBg: _skyBg,
-                          gateArchImg: _gateArchImg,
-                          grassTreeImg: _grassTreeImg,
-                          cloudPlatformImg: _cloudPlatformImg,
-                          biome: _biome,
-                          characterIndex: widget.appState.settings.avatarIndex,
-                          heroAnimState: _heroAnimState,
-                          animFrame: _animFrame,
-                          isHurtFlashing:
-                              _hurtTimer > 0 && ((_time * 18).floor().isEven),
-                          cameraX: _cameraX,
-                          heroX: _heroX,
-                          heroY: _heroY,
-                          heroVx: _heroVx,
-                          heroVy: _heroVy,
-                          facingRight: _facingRight,
-                          heroSquashX: _heroSquashX,
-                          heroSquashY: _heroSquashY,
-                          time: _time,
-                          wonderMode: _wonderMode,
-                          wonderTimer: _wonderTimer,
-                          primaryColor: widget.topic.primaryColor,
-                          accentColor: widget.topic.accentColor,
-                          blocks: _blocks,
-                          platforms: _platforms,
-                          bouncePads: _bouncePads,
-                          boostRings: _boostRings,
-                          sceneryProps: _sceneryProps,
-                          coins: _coins,
-                          slimes: _slimes,
-                          flowers: _flowers,
-                          particles: _particles,
-                          popups: _popups,
-                          gatePositions: _gatePositions,
-                          arenaStartXs: _arenaStartXs,
-                          openedGates: _openedGates,
-                          activeZoneIndex: _activeZone,
-                          goalX: _goalX,
-                          goalReached: _goalReached,
-                          shakeOffset: _shakeTimer > 0
-                              ? Offset(
-                                  sin(_time * 85) * _shakeIntensity * (_shakeTimer / 0.12),
-                                  cos(_time * 95) * _shakeIntensity * 0.6 * (_shakeTimer / 0.12),
-                                )
-                              : Offset.zero,
+                    if (!_assetsReady)
+                      Positioned.fill(
+                        child: Container(
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0xFF0EA5E9),
+                                Color(0xFF38BDF8),
+                                Color(0xFFBAE6FD),
+                              ],
+                            ),
+                          ),
+                          child: const Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CircularProgressIndicator(color: Colors.white),
+                                SizedBox(height: 12),
+                                Text(
+                                  'Memuat Pulau Wonder...',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Positioned.fill(
+                        child: AnimatedBuilder(
+                          animation: _paintTick,
+                          builder: (context, _) {
+                            return CustomPaint(
+                              painter: WonderWorldPainter(
+                                repaint: _paintTick,
+                                spriteSheet: _spriteSheet,
+                                characterSheet: _characterSheet,
+                                explorerStateSheet: _explorerStateSheet,
+                                groundTileset: _groundTileset,
+                                skyPlatformTileset: _skyPlatformTileset,
+                                propsSheet: _propsSheet,
+                                skyBg: _skyBg,
+                                gateArchImg: _gateArchImg,
+                                grassTreeImg: _grassTreeImg,
+                                cloudPlatformImg: _cloudPlatformImg,
+                                biome: _biome,
+                                characterIndex:
+                                    widget.appState.settings.avatarIndex,
+                                heroAnimState: _heroAnimState,
+                                animFrame: _animFrame,
+                                isHurtFlashing: _hurtTimer > 0 &&
+                                    ((_time * 18).floor().isEven),
+                                cameraX: _cameraX,
+                                heroX: _heroX,
+                                heroY: _heroY,
+                                heroVx: _heroVx,
+                                heroVy: _heroVy,
+                                facingRight: _facingRight,
+                                heroSquashX: _heroSquashX,
+                                heroSquashY: _heroSquashY,
+                                time: _time,
+                                wonderMode: _wonderMode,
+                                wonderTimer: _wonderTimer,
+                                primaryColor: widget.topic.primaryColor,
+                                accentColor: widget.topic.accentColor,
+                                blocks: _blocks,
+                                platforms: _platforms,
+                                bouncePads: _bouncePads,
+                                boostRings: _boostRings,
+                                sceneryProps: _sceneryProps,
+                                coins: _coins,
+                                slimes: _slimes,
+                                flowers: _flowers,
+                                particles: _particles,
+                                popups: _popups,
+                                gatePositions: _gatePositions,
+                                arenaStartXs: _arenaStartXs,
+                                openedGates: _openedGates,
+                                gateOpenProgress: _gateOpenProgress,
+                                activeZoneIndex: _activeZone,
+                                goalX: _goalX,
+                                goalReached: _goalReached,
+                                shakeOffset: _shakeTimer > 0
+                                    ? Offset(
+                                        sin(_time * 85) *
+                                            _shakeIntensity *
+                                            (_shakeTimer / 0.12),
+                                        cos(_time * 95) *
+                                            _shakeIntensity *
+                                            0.6 *
+                                            (_shakeTimer / 0.12),
+                                      )
+                                    : Offset.zero,
+                              ),
+                            );
+                          },
                         ),
                       ),
-                    ),
+
+                    // Floating Sky-Cloud Visual Diagram Card for visual math questions!
+                    if (_assetsReady &&
+                        currentQ.visual.type != MathVisualType.none)
+                      Positioned(
+                        top: 10,
+                        right: 12,
+                        child: _showVisualCloud
+                            ? ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 270),
+                                child: Container(
+                                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.94),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: const Color(0xFFBAE6FD),
+                                      width: 2.5,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Colors.black26,
+                                        blurRadius: 12,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.cloud_rounded,
+                                            size: 16,
+                                            color: AppTheme.oceanMid,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          const Expanded(
+                                            child: Text(
+                                              'Gambar Soal',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w900,
+                                                color: AppTheme.inkDark,
+                                              ),
+                                            ),
+                                          ),
+                                          GestureDetector(
+                                            onTap: () => setState(
+                                              () => _showVisualCloud = false,
+                                            ),
+                                            child: const Padding(
+                                              padding: EdgeInsets.all(2),
+                                              child: Icon(
+                                                Icons.keyboard_arrow_up_rounded,
+                                                size: 18,
+                                                color: AppTheme.inkMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      MathVisualWidget(
+                                        spec: currentQ.visual,
+                                        accentColor: widget.topic.primaryColor,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : GestureDetector(
+                                onTap: () =>
+                                    setState(() => _showVisualCloud = true),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.94),
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: const Color(0xFF38BDF8),
+                                      width: 2,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Colors.black12,
+                                        blurRadius: 8,
+                                        offset: Offset(0, 3),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.cloud_rounded,
+                                        size: 16,
+                                        color: AppTheme.oceanMid,
+                                      ),
+                                      SizedBox(width: 5),
+                                      Text(
+                                        'Lihat Gambar',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.inkDark,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                      ),
 
                     // Floating hint / feedback banner
                     if (_statusBanner != null || _showHint)
