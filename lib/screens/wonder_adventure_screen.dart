@@ -109,6 +109,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   final List<WonderPlatform> _platforms = [];
   final List<WonderBouncePad> _bouncePads = [];
   final List<WonderBoostRing> _boostRings = [];
+  final List<WonderWaterGap> _waterGaps = [];
+  final List<WonderSpike> _spikes = [];
   final List<WonderSceneryProp> _sceneryProps = [];
   final List<WonderCoin> _coins = [];
   final List<WonderSlime> _slimes = [];
@@ -158,12 +160,16 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     final level = WonderLevelBuilder.build(
       _questions,
       stageNumber: widget.stageNumber,
+      topicId: widget.topic.id,
+      runSeed: _rng.nextInt(1000000),
     );
     _biome = level.biome;
     _blocks.addAll(level.blocks);
     _platforms.addAll(level.platforms);
     _bouncePads.addAll(level.bouncePads);
     _boostRings.addAll(level.boostRings);
+    _waterGaps.addAll(level.waterGaps);
+    _spikes.addAll(level.spikes);
     _sceneryProps.addAll(level.sceneryProps);
     _coins.addAll(level.coins);
     _slimes.addAll(level.slimes);
@@ -171,6 +177,11 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _gatePositions.addAll(level.gatePositions);
     _arenaStartXs.addAll(level.arenaStartXs);
     _goalX = level.goalX;
+
+    // Show welcoming level theme & difficulty intro banner!
+    _statusBanner = '${level.levelTitle} — ${level.levelSubtitle}';
+    _statusBannerColor = widget.topic.primaryColor;
+    _bannerTimer = 3.2;
   }
 
   Future<void> _loadSpriteSheet() async {
@@ -484,12 +495,47 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       }
     }
 
-    // Ground floor collision
+    // Ground floor collision (respecting open water gaps in Lv 2..5!)
+    WonderWaterGap? activeGap;
+    for (final gap in _waterGaps) {
+      if (gap.containsX(_heroX)) {
+        activeGap = gap;
+        break;
+      }
+    }
+
     if (!landedThisFrame && _heroY <= 0) {
-      _heroY = 0;
-      _heroVy = 0;
-      landedThisFrame = true;
-      landedPlat = null;
+      if (activeGap == null) {
+        _heroY = 0;
+        _heroVy = 0;
+        landedThisFrame = true;
+        landedPlat = null;
+      } else if (_heroY <= -36) {
+        // Kid-friendly splash + instant safe respawn on the bank before the gap!
+        final splashX = _heroX;
+        _heroX = max(48.0, activeGap.startX - 42.0);
+        _heroY = 18.0;
+        _heroVx = 0;
+        _heroVy = 180;
+        _hurtTimer = 0.45;
+        _invincibleTimer = 1.2;
+        _triggerShake(duration: 0.1, intensity: 4.0);
+        HapticFeedback.mediumImpact();
+        SoundService.instance.playHurt();
+        _spawnBurst(splashX, 8, const [
+          Color(0xFF38BDF8),
+          Color(0xFFBAE6FD),
+          Colors.white,
+        ], count: 14);
+        _popups.add(
+          FloatingPopup(
+            x: _heroX,
+            y: 72,
+            text: 'Byur! Lompat!',
+            color: const Color(0xFF7DD3FC),
+          ),
+        );
+      }
     }
 
     if (landedThisFrame) {
@@ -572,6 +618,41 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
             color: const Color(0xFF38BDF8),
           ),
         );
+      }
+    }
+
+    // 2d. Check Crystal Spikes (ground/platform hazards in Lv 2..5)
+    if (_invincibleTimer <= 0) {
+      for (final sp in _spikes) {
+        final dx = (_heroX - sp.worldX).abs();
+        final dy = _heroY - sp.worldY;
+        if (dx < sp.width * 0.46 && dy >= -6 && dy <= 22) {
+          _hurtTimer = 0.50;
+          _invincibleTimer = 1.25;
+          _heroVx = _heroX < sp.worldX ? -220 : 220;
+          _heroVy = 320;
+          _isGrounded = false;
+          _standingPlatform = null;
+          _heroSquashX = 1.20;
+          _heroSquashY = 0.82;
+          _triggerShake(duration: 0.1, intensity: 4.5);
+          HapticFeedback.heavyImpact();
+          SoundService.instance.playHurt();
+          _spawnBurst(sp.worldX, sp.worldY + 18, const [
+            Color(0xFFFCA5A5),
+            Color(0xFFEF4444),
+            Color(0xFFFDE047),
+          ], count: 10);
+          _popups.add(
+            FloatingPopup(
+              x: _heroX,
+              y: _heroY + 74,
+              text: 'Awas Duri!',
+              color: const Color(0xFFFCA5A5),
+            ),
+          );
+          break;
+        }
       }
     }
 
@@ -1127,6 +1208,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 platforms: _platforms,
                                 bouncePads: _bouncePads,
                                 boostRings: _boostRings,
+                                waterGaps: _waterGaps,
+                                spikes: _spikes,
                                 sceneryProps: _sceneryProps,
                                 coins: _coins,
                                 slimes: _slimes,

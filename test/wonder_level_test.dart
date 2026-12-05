@@ -164,7 +164,7 @@ void main() {
       final level = WonderLevelBuilder.build(questions, stageNumber: stage);
       seenBiomes.add(level.biome.name);
 
-      // Safe spawn runway: no bounce pad, slime, or boost ring within 100 px of hero spawn (x=90)
+      // Safe spawn runway: no bounce pad, slime, waterGap, or spike within 100 px of hero spawn (x=90)
       for (final pad in level.bouncePads) {
         expect(
           (pad.worldX - WonderPhysicsConfig.heroSpawnX).abs(),
@@ -175,20 +175,42 @@ void main() {
       for (final s in level.slimes) {
         expect(s.minX, greaterThanOrEqualTo(WonderPhysicsConfig.heroSpawnX + 100.0));
       }
+      for (final gap in level.waterGaps) {
+        expect(gap.startX, greaterThanOrEqualTo(WonderPhysicsConfig.heroSpawnX + 120.0));
+      }
+      for (final sp in level.spikes) {
+        expect(sp.worldX, greaterThanOrEqualTo(WonderPhysicsConfig.heroSpawnX + 120.0));
+      }
       // Generous parkour distance before each Answer Arena
       expect(WonderPhysicsConfig.answerArenaOffsetX, greaterThanOrEqualTo(800.0));
 
-      // Every stage must include crumbling clouds and sky boost rings across its 5 zones
-      expect(
-        level.platforms.any((p) => p.moveType == PlatformMoveType.crumblingCloud),
-        isTrue,
-        reason: 'Stage $stage should feature crumbling cloud platforms',
-      );
-      expect(
-        level.boostRings.isNotEmpty,
-        isTrue,
-        reason: 'Stage $stage should feature sky boost rings',
-      );
+      // Difficulty progression invariants:
+      // Lv 1 is welcoming (zero water gaps, zero spikes)
+      // Lv 2..5 progressively introduce water gaps, spikes, crumbling clouds & boost rings
+      if (stage == 1) {
+        expect(level.waterGaps, isEmpty, reason: 'Lv 1 should have solid ground');
+        expect(level.spikes, isEmpty, reason: 'Lv 1 should have no spikes');
+      } else {
+        expect(
+          level.waterGaps.isNotEmpty || level.spikes.isNotEmpty,
+          isTrue,
+          reason: 'Stage $stage should include environmental hazards',
+        );
+      }
+      if (stage >= 3) {
+        expect(
+          level.platforms.any((p) => p.moveType == PlatformMoveType.crumblingCloud),
+          isTrue,
+          reason: 'Stage $stage should feature crumbling cloud platforms',
+        );
+      }
+      if (stage >= 4) {
+        expect(
+          level.boostRings.isNotEmpty,
+          isTrue,
+          reason: 'Stage $stage should feature sky boost rings',
+        );
+      }
 
       // Every platform in every stage must be climbable
       for (final p in level.platforms) {
@@ -197,7 +219,7 @@ void main() {
         expect(lowestTop, lessThanOrEqualTo(fullJump.apex - 25.0));
       }
 
-      // Every Answer Arena must remain 100% free of moving hazards, slimes, bounce pads & boost rings
+      // Every Answer Arena must remain 100% free of moving hazards, slimes, bounce pads, boost rings, gaps & spikes
       for (int z = 0; z < questions.length; z++) {
         final arenaStart = level.arenaStartXs[z];
         final arenaEnd = level.gatePositions[z];
@@ -221,10 +243,59 @@ void main() {
         for (final ring in level.boostRings) {
           expect(ring.worldX >= arenaStart && ring.worldX <= arenaEnd, isFalse);
         }
+        for (final gap in level.waterGaps) {
+          expect(gap.endX > arenaStart && gap.startX < arenaEnd, isFalse);
+        }
+        for (final sp in level.spikes) {
+          expect(sp.worldX >= arenaStart && sp.worldX <= arenaEnd, isFalse);
+        }
       }
     }
 
     // All 5 stages must have 5 unique biome themes
     expect(seenBiomes.length, 5);
+  });
+
+  test('Different topics and replay seeds generate varied non-monotonous layouts', () {
+    final qs = QuestionGenerator(random: Random(123)).generateStage(
+      topicId: 'sd5_pecahan_desimal',
+      difficulty: DifficultyLevel.sedang,
+      count: 5,
+    );
+
+    // 1. Different chapters/topics at the exact same stage produce different layouts/biomes
+    final topicA = WonderLevelBuilder.build(
+      qs,
+      stageNumber: 2,
+      topicId: 'sd5_pecahan_desimal',
+    );
+    final topicB = WonderLevelBuilder.build(
+      qs,
+      stageNumber: 2,
+      topicId: 'sd5_volume_3d',
+    );
+    expect(
+      topicA.biome.name != topicB.biome.name ||
+          topicA.archetypeSequence.join(',') != topicB.archetypeSequence.join(','),
+      isTrue,
+      reason: 'Different topics should not feel identical on the same stage',
+    );
+
+    // 2. Replaying the exact same topic & stage with different seeds yields different pattern orders
+    final seenOrders = <String>{};
+    for (int seed = 1; seed <= 8; seed++) {
+      final run = WonderLevelBuilder.build(
+        qs,
+        stageNumber: 3,
+        topicId: 'sd5_pecahan_desimal',
+        runSeed: seed * 97,
+      );
+      seenOrders.add(run.archetypeSequence.join(','));
+    }
+    expect(
+      seenOrders.length,
+      greaterThanOrEqualTo(4),
+      reason: 'Replaying the same stage should generate varied pattern sequences',
+    );
   });
 }

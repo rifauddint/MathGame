@@ -68,6 +68,9 @@ Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengemb
   - Toko Koin di `TrophyRoomScreen` dengan 4 kosmetik jejak lari (*Jejak Bintang*, *Jejak Pelangi*, *Kristal Es*, *Mahkota Aura*) yang langsung tampil real-time di Wonder 2.5D.
 - [x] **Mode Latihan Kilat 60 Detik (*Time Attack Arcade*)**:
   - Mode adu cepat 60 detik (`lib/screens/time_attack_screen.dart`) dengan combo multiplier (`2x`/`3x`), bonus `+2 detik` tiap 3-streak, Papan Coret-Coret, hadiah koin bintang, dan Rekor Tertinggi permanen.
+- [x] **Level Design Overhaul Ala *Super Mario Wonder* (*Kishōtenketsu*, Per-Bab & Replay Variety)**:
+  - **16 Setpiece Parkour** terbagi dalam 5 tingkat kesulitan (*Lv 1 Santai ★* hingga *Lv 5 Boss Gauntlet ★★★★★*), 4 pola Arena Soal, **Jurang Air (`WonderWaterGap`)** dengan *respawn* aman ramah anak, **Duri Kristal (`WonderSpike`)**, jalur atas/bawah (*High/Low Route*), dan koin parabola pemandu.
+  - **Variasi Antar Bab (`topicId`) & Tiap Main Ulang (`runSeed`)**: setiap bab punya rotasi biome & karakter mekanik berbeda, dan setiap kali main ulang di level yang sama susunan pola otomatis berubah segar.
 
 ### Catatan Teknis untuk Sesi Remote / CI
 - **Jangan commit `.env`** (token PixelLab hanya lokal; gunakan aset statis di `assets/sprites/`).

@@ -391,12 +391,9 @@ class _TimeAttackScreenState extends State<TimeAttackScreen> {
                           if (_currentQuestion.visual.type !=
                               MathVisualType.none) ...[
                             const SizedBox(height: 12),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxHeight: 150),
-                              child: MathVisualWidget(
-                                spec: _currentQuestion.visual,
-                                accentColor: _currentTopic.primaryColor,
-                              ),
+                            MathVisualWidget(
+                              spec: _currentQuestion.visual,
+                              accentColor: _currentTopic.primaryColor,
                             ),
                           ],
                         ],

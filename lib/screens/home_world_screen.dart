@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../game/wonder_level_builder.dart';
 import '../models/curriculum.dart';
 import '../models/math_character.dart';
 import '../services/sound_service.dart';
@@ -694,7 +695,7 @@ class _SelectedIslandCard extends StatelessWidget {
                     child: Column(
                       children: [
                         Text(
-                          'Lv $stage',
+                          stage == 5 ? 'Lv 5 👑' : 'Lv $stage',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
@@ -721,7 +722,30 @@ class _SelectedIslandCard extends StatelessWidget {
               );
             }),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                Icons.terrain_rounded,
+                size: 14,
+                color: topic.primaryColor,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Wonder Lv $nextStage: ${WonderLevelBuilder.difficultyLabel(nextStage)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: topic.primaryColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(

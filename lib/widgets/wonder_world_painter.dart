@@ -305,6 +305,34 @@ class WonderBouncePad {
   double compressTimer = 0;
 }
 
+/// Open water/sky chasm in the main ground (Lv 2..5 parkour only, never in Answer Arena).
+class WonderWaterGap {
+  const WonderWaterGap({
+    required this.startX,
+    required this.endX,
+  });
+
+  final double startX;
+  final double endX;
+
+  double get width => endX - startX;
+  bool containsX(double x, {double margin = 12.0}) =>
+      x > startX + margin && x < endX - margin;
+}
+
+/// Crystal/cactus ground or platform hazard that bounces the hero back with hurt feedback.
+class WonderSpike {
+  const WonderSpike({
+    required this.worldX,
+    this.worldY = 0,
+    this.width = 42,
+  });
+
+  final double worldX;
+  final double worldY; // height above ground
+  final double width;
+}
+
 class WonderParticle {
   WonderParticle({
     required this.x,
@@ -379,6 +407,8 @@ class WonderWorldPainter extends CustomPainter {
     required this.platforms,
     required this.bouncePads,
     required this.boostRings,
+    this.waterGaps = const [],
+    this.spikes = const [],
     required this.sceneryProps,
     required this.coins,
     required this.slimes,
@@ -432,6 +462,8 @@ class WonderWorldPainter extends CustomPainter {
   final List<WonderPlatform> platforms;
   final List<WonderBouncePad> bouncePads;
   final List<WonderBoostRing> boostRings;
+  final List<WonderWaterGap> waterGaps;
+  final List<WonderSpike> spikes;
   final List<WonderSceneryProp> sceneryProps;
   final List<WonderCoin> coins;
   final List<WonderSlime> slimes;
@@ -478,9 +510,10 @@ class WonderWorldPainter extends CustomPainter {
     // 5b. Dedicated Answer Arena signpost marker
     _drawAnswerArenaMarkers(canvas, size, groundScreenY);
 
-    // 5b. Dynamic 2.5D Floating Platforms, Bounce Pads & Sky Boost Rings
+    // 5b. Dynamic 2.5D Floating Platforms, Bounce Pads, Spikes & Sky Boost Rings
     _drawPlatforms(canvas, size, groundScreenY);
     _drawBouncePads(canvas, size, groundScreenY);
+    _drawSpikes(canvas, size, groundScreenY);
     _drawBoostRings(canvas, size, groundScreenY);
 
     // 6. Pixel-art Crystal Zone Gates
@@ -766,6 +799,65 @@ class WonderWorldPainter extends CustomPainter {
   }
 
   void _drawExtrudedGround(Canvas canvas, Size size, double groundY) {
+    // 0. Draw animated shimmering water/sky abyss inside any visible waterGaps
+    for (final gap in waterGaps) {
+      final gx1 = gap.startX - cameraX;
+      final gx2 = gap.endX - cameraX;
+      if (gx2 < -20 || gx1 > size.width + 20) continue;
+
+      final waterTop = groundY + 14.0;
+      final waterRect = Rect.fromLTRB(gx1 - 2, waterTop, gx2 + 2, size.height);
+      final waterColors = wonderMode
+          ? const [Color(0xFFC084FC), Color(0xFF6B21A8)]
+          : const [Color(0xFF38BDF8), Color(0xFF0369A1)];
+      canvas.drawRect(
+        waterRect,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(0, waterTop),
+            Offset(0, size.height),
+            waterColors,
+          ),
+      );
+      // Animated wave crest along the water surface
+      final wavePath = Path()..moveTo(gx1 - 2, waterTop + 6);
+      for (double wx = gx1; wx <= gx2; wx += 14) {
+        final wy = waterTop + sin(time * 5.2 + (wx + cameraX) * 0.08) * 3.5;
+        wavePath.lineTo(wx, wy);
+      }
+      wavePath
+        ..lineTo(gx2 + 2, waterTop + 10)
+        ..lineTo(gx1 - 2, waterTop + 10)
+        ..close();
+      canvas.drawPath(
+        wavePath,
+        Paint()..color = Colors.white.withValues(alpha: 0.55),
+      );
+    }
+
+    // Build clip path excluding waterGaps so solid ground tiles cut cleanly at cliff edges
+    canvas.save();
+    if (waterGaps.isNotEmpty) {
+      final solidPath = Path();
+      double cursor = -60.0;
+      final visibleGaps = waterGaps
+          .where((g) => (g.endX - cameraX) > -60 && (g.startX - cameraX) < size.width + 60)
+          .toList()
+        ..sort((a, b) => a.startX.compareTo(b.startX));
+      for (final g in visibleGaps) {
+        final left = (g.startX - cameraX).clamp(-60.0, size.width + 60.0);
+        final right = (g.endX - cameraX).clamp(-60.0, size.width + 60.0);
+        if (left > cursor) {
+          solidPath.addRect(Rect.fromLTRB(cursor, groundY - 24, left, size.height + 40));
+        }
+        if (right > cursor) cursor = right;
+      }
+      if (cursor < size.width + 60.0) {
+        solidPath.addRect(Rect.fromLTRB(cursor, groundY - 24, size.width + 60.0, size.height + 40));
+      }
+      canvas.clipPath(solidPath);
+    }
+
     final gSheet = groundTileset;
     if (gSheet != null) {
       const tileW = 48.0;
@@ -808,28 +900,79 @@ class WonderWorldPainter extends CustomPainter {
           tilePaint,
         );
       }
-      return;
+    } else {
+      // Fallback procedural ground if tileset hasn't loaded yet
+      const topDepth = 18.0;
+      const lipHeight = 10.0;
+      final topGrassRect = Rect.fromLTWH(0, groundY - topDepth, size.width, topDepth + 2);
+      canvas.drawRect(
+        topGrassRect,
+        Paint()
+          ..color = wonderMode ? const Color(0xFFC084FC) : const Color(0xFF22C55E),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(0, groundY, size.width, size.height - groundY),
+        Paint()
+          ..color = wonderMode ? const Color(0xFF3B0764) : const Color(0xFF92400E),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(0, groundY, size.width, lipHeight),
+        Paint()
+          ..color = wonderMode ? const Color(0xFFA855F7) : const Color(0xFF16A34A),
+      );
     }
 
-    // Fallback procedural ground if tileset hasn't loaded yet
-    const topDepth = 18.0;
-    const lipHeight = 10.0;
-    final topGrassRect = Rect.fromLTWH(0, groundY - topDepth, size.width, topDepth + 2);
-    canvas.drawRect(
-      topGrassRect,
-      Paint()
-        ..color = wonderMode ? const Color(0xFFC084FC) : const Color(0xFF22C55E),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(0, groundY, size.width, size.height - groundY),
-      Paint()
-        ..color = wonderMode ? const Color(0xFF3B0764) : const Color(0xFF92400E),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(0, groundY, size.width, lipHeight),
-      Paint()
-        ..color = wonderMode ? const Color(0xFFA855F7) : const Color(0xFF16A34A),
-    );
+    canvas.restore();
+
+    // Crisp cliff edge borders on both sides of each visible water gap
+    final cliffPaint = Paint()
+      ..color = const Color(0xFF451A03)
+      ..strokeWidth = 3.0;
+    for (final gap in waterGaps) {
+      final gx1 = gap.startX - cameraX;
+      final gx2 = gap.endX - cameraX;
+      if (gx2 < -20 || gx1 > size.width + 20) continue;
+      canvas.drawLine(Offset(gx1, groundY - 2), Offset(gx1, size.height), cliffPaint);
+      canvas.drawLine(Offset(gx2, groundY - 2), Offset(gx2, size.height), cliffPaint);
+    }
+  }
+
+  void _drawSpikes(Canvas canvas, Size size, double groundY) {
+    for (final sp in spikes) {
+      final sx = sp.worldX - cameraX;
+      if (sx < -60 || sx > size.width + 60) continue;
+      final baseY = groundY - sp.worldY + 2;
+      final count = max(2, (sp.width / 14).round());
+      final toothW = sp.width / count;
+      final left = sx - sp.width / 2;
+
+      final fillPaint = Paint()
+        ..color = wonderMode ? const Color(0xFFEC4899) : const Color(0xFFEF4444);
+      final shinePaint = Paint()..color = const Color(0xFFFDE047);
+      final outlinePaint = Paint()
+        ..color = const Color(0xFF450A0A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeJoin = StrokeJoin.round;
+
+      for (int i = 0; i < count; i++) {
+        final tx = left + i * toothW;
+        final peakH = 19.0 + (i.isEven ? 4.0 : 0.0);
+        final path = Path()
+          ..moveTo(tx, baseY)
+          ..lineTo(tx + toothW * 0.5, baseY - peakH)
+          ..lineTo(tx + toothW, baseY)
+          ..close();
+        canvas.drawPath(path, fillPaint);
+        canvas.drawPath(path, outlinePaint);
+        // Tiny highlight glisten on each crystal tooth
+        canvas.drawCircle(
+          Offset(tx + toothW * 0.45, baseY - peakH * 0.55),
+          1.8,
+          shinePaint,
+        );
+      }
+    }
   }
 
   void _drawAnswerArenaMarkers(Canvas canvas, Size size, double groundY) {
