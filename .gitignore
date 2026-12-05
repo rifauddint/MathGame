@@ -46,3 +46,19 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local secrets & environment variables
+.env
+.env.*
+!.env.example
+
+# FVM
+.fvm/
+.fvmrc
+
+# Raw intermediate PixelLab caches (only packed sprite sheets are committed)
+assets/sprites/raw/
+assets/sprites/*_raw/
+assets/sprites/characters_spritesheet.png
+
+

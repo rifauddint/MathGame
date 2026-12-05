@@ -53,11 +53,15 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
-
-  # The following line ensures that the Material Icons font is
-  # included with your application, so that you can use the icons in
-  # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/sprites/wonder_spritesheet.png
+    - assets/sprites/explorer_states_spritesheet.png
+    - assets/sprites/lina_states_spritesheet.png
+    - assets/sprites/robopi_states_spritesheet.png
+    - assets/sprites/island_ground_tileset.png
+    - assets/sprites/sky_platform_tileset.png
+    - assets/sprites/props_spritesheet.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

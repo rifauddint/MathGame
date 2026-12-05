@@ -1,0 +1,1473 @@
+import 'dart:async';
+import 'dart:math';
+import 'dart:ui' as ui;
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import '../data/question_generator.dart';
+import '../game/wonder_level_builder.dart';
+import '../models/curriculum.dart';
+import '../models/math_character.dart';
+import '../models/progress.dart';
+import '../models/question.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/wonder_world_painter.dart';
+
+class WonderAdventureScreen extends StatefulWidget {
+  const WonderAdventureScreen({
+    super.key,
+    required this.appState,
+    required this.topic,
+    required this.stageNumber,
+  });
+
+  final AppState appState;
+  final MathTopic topic;
+  final int stageNumber;
+
+  @override
+  State<WonderAdventureScreen> createState() => _WonderAdventureScreenState();
+}
+
+class _WonderAdventureScreenState extends State<WonderAdventureScreen>
+    with SingleTickerProviderStateMixin {
+  static const double _zoneWidth = WonderPhysicsConfig.zoneWidth;
+  static const double _moveSpeed = WonderPhysicsConfig.moveSpeed;
+  static const double _riseGravity = WonderPhysicsConfig.riseGravity;
+  static const double _fallGravity = WonderPhysicsConfig.fallGravity;
+  static const double _terminalFallSpeed = WonderPhysicsConfig.terminalFallSpeed;
+  static const double _jumpVelocity = WonderPhysicsConfig.jumpVelocity;
+  static const double _wonderJumpVelocity = WonderPhysicsConfig.wonderJumpVelocity;
+  static const double _coyoteWindow = WonderPhysicsConfig.coyoteWindow;
+  static const double _jumpBufferWindow = WonderPhysicsConfig.jumpBufferWindow;
+
+  late final List<MathQuestion> _questions;
+  late final DateTime _startedAt;
+  late final Ticker _ticker;
+  final FocusNode _focusNode = FocusNode();
+  final Random _rng = Random();
+
+  ui.Image? _spriteSheet;
+  ui.Image? _characterSheet;
+  ui.Image? _explorerStateSheet;
+  ui.Image? _groundTileset;
+  ui.Image? _skyPlatformTileset;
+  ui.Image? _propsSheet;
+  Duration _lastTick = Duration.zero;
+  double _time = 0;
+
+  // Proper game animation state machine (idle, walk, jump, hurt)
+  HeroAnimState _heroAnimState = HeroAnimState.idle;
+  double _stateAnimTime = 0;
+  int _animFrame = 0;
+  double _hurtTimer = 0;
+  double _invincibleTimer = 0;
+
+  // Hero physics state (heroY = height above ground, >= 0)
+  double _heroX = 90;
+  double _heroY = 0;
+  double _heroVx = 0;
+  double _heroVy = 0;
+  bool _facingRight = true;
+  double _heroSquashX = 1.0;
+  double _heroSquashY = 1.0;
+  double _cameraX = 0;
+
+  // Input flags & platformer feel timers (from platformer skill)
+  bool _leftHeld = false;
+  bool _rightHeld = false;
+  bool _jumpHeld = false;
+  bool _isGrounded = true;
+  double _coyoteTimer = 0;
+  double _jumpBufferTimer = 0;
+  double _shakeTimer = 0;
+  double _shakeIntensity = 0;
+  WonderPlatform? _standingPlatform;
+
+  // World objects
+  late WonderBiomeTheme _biome;
+  final List<WonderAnswerBlock> _blocks = [];
+  final List<WonderPlatform> _platforms = [];
+  final List<WonderBouncePad> _bouncePads = [];
+  final List<WonderBoostRing> _boostRings = [];
+  final List<WonderSceneryProp> _sceneryProps = [];
+  final List<WonderCoin> _coins = [];
+  final List<WonderSlime> _slimes = [];
+  final List<WonderFlowerItem> _flowers = [];
+  final List<WonderParticle> _particles = [];
+  final List<FloatingPopup> _popups = [];
+  final List<double> _gatePositions = [];
+  final List<double> _arenaStartXs = [];
+  final Set<int> _openedGates = {};
+  final Set<int> _zoneHadMistake = {};
+  double _goalX = 0;
+
+  // Game progress
+  int _activeZone = 0;
+  int _firstTryCorrect = 0;
+  int _streak = 0;
+  int _coinsEarned = 0;
+  int _hintsUsed = 0;
+  bool _showHint = false;
+  bool _wonderMode = false;
+  double _wonderTimer = 0;
+  bool _goalReached = false;
+  bool _finished = false;
+  String? _statusBanner;
+  Color _statusBannerColor = AppTheme.emerald;
+
+  @override
+  void initState() {
+    super.initState();
+    _startedAt = DateTime.now();
+    _questions = QuestionGenerator().generateStage(
+      topicId: widget.topic.id,
+      difficulty: widget.appState.settings.difficulty,
+      count: widget.appState.settings.questionsPerStage,
+    );
+    _buildWorld();
+    _loadSpriteSheet();
+    _ticker = createTicker(_onTick)..start();
+  }
+
+  void _buildWorld() {
+    final level = WonderLevelBuilder.build(
+      _questions,
+      stageNumber: widget.stageNumber,
+    );
+    _biome = level.biome;
+    _blocks.addAll(level.blocks);
+    _platforms.addAll(level.platforms);
+    _bouncePads.addAll(level.bouncePads);
+    _boostRings.addAll(level.boostRings);
+    _sceneryProps.addAll(level.sceneryProps);
+    _coins.addAll(level.coins);
+    _slimes.addAll(level.slimes);
+    _flowers.addAll(level.flowers);
+    _gatePositions.addAll(level.gatePositions);
+    _arenaStartXs.addAll(level.arenaStartXs);
+    _goalX = level.goalX;
+  }
+
+  Future<void> _loadSpriteSheet() async {
+    try {
+      final data = await rootBundle.load('assets/sprites/wonder_spritesheet.png');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      final frame = await codec.getNextFrame();
+      if (mounted) {
+        setState(() => _spriteSheet = frame.image);
+      }
+    } catch (_) {}
+
+    try {
+      final char = MathCharacter.byIndex(widget.appState.settings.avatarIndex);
+      final eData = await rootBundle.load(char.spriteSheetAsset);
+      final eCodec = await ui.instantiateImageCodec(eData.buffer.asUint8List());
+      final eFrame = await eCodec.getNextFrame();
+      if (mounted) {
+        setState(() => _explorerStateSheet = eFrame.image);
+      }
+    } catch (_) {}
+
+    try {
+      final gData =
+          await rootBundle.load('assets/sprites/island_ground_tileset.png');
+      final gCodec = await ui.instantiateImageCodec(gData.buffer.asUint8List());
+      final gFrame = await gCodec.getNextFrame();
+      if (mounted) {
+        setState(() => _groundTileset = gFrame.image);
+      }
+    } catch (_) {}
+
+    try {
+      final sData =
+          await rootBundle.load('assets/sprites/sky_platform_tileset.png');
+      final sCodec = await ui.instantiateImageCodec(sData.buffer.asUint8List());
+      final sFrame = await sCodec.getNextFrame();
+      if (mounted) {
+        setState(() => _skyPlatformTileset = sFrame.image);
+      }
+    } catch (_) {}
+
+    try {
+      final pData = await rootBundle.load('assets/sprites/props_spritesheet.png');
+      final pCodec = await ui.instantiateImageCodec(pData.buffer.asUint8List());
+      final pFrame = await pCodec.getNextFrame();
+      if (mounted) {
+        setState(() => _propsSheet = pFrame.image);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _focusNode.dispose();
+    _spriteSheet?.dispose();
+    _characterSheet?.dispose();
+    _explorerStateSheet?.dispose();
+    _groundTileset?.dispose();
+    _skyPlatformTileset?.dispose();
+    _propsSheet?.dispose();
+    super.dispose();
+  }
+
+  void _triggerJump() {
+    if (_finished || _goalReached) return;
+    _jumpHeld = true;
+    _jumpBufferTimer = _jumpBufferWindow;
+  }
+
+  void _releaseJump() {
+    _jumpHeld = false;
+    // Variable jump height (cut upward momentum early for crisp short hops)
+    if (_heroVy > 220) {
+      _heroVy *= 0.56;
+    }
+  }
+
+  void _executeJump() {
+    _heroVy = _wonderMode ? _wonderJumpVelocity : _jumpVelocity;
+    _isGrounded = false;
+    _standingPlatform = null;
+    _coyoteTimer = 0;
+    _jumpBufferTimer = 0;
+    _heroSquashX = 0.78;
+    _heroSquashY = 1.26;
+    HapticFeedback.selectionClick();
+  }
+
+  void _triggerShake({double duration = 0.12, double intensity = 5.0}) {
+    _shakeTimer = duration;
+    _shakeIntensity = intensity;
+  }
+
+  void _spawnBurst(double x, double y, List<Color> colors, {int count = 12}) {
+    for (int i = 0; i < count; i++) {
+      final angle = _rng.nextDouble() * pi * 2;
+      final speed = 70 + _rng.nextDouble() * 190;
+      _particles.add(
+        WonderParticle(
+          x: x,
+          y: y,
+          vx: cos(angle) * speed,
+          vy: sin(angle) * speed + 90,
+          color: colors[i % colors.length],
+          size: 4 + _rng.nextDouble() * 4.5,
+          life: 0.55 + _rng.nextDouble() * 0.25,
+        ),
+      );
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    if (_lastTick == Duration.zero) {
+      _lastTick = elapsed;
+      return;
+    }
+    final dt = ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    _lastTick = elapsed;
+    _time += dt;
+
+    if (!_finished) {
+      _updatePhysics(dt);
+    }
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _updatePhysics(double dt) {
+    // 0. Update moving 2.5D platforms, crumbling clouds, bounce pads & boost rings
+    for (final p in _platforms) {
+      p.prevX = p.worldX;
+      p.prevY = p.worldY;
+      if (p.moveType == PlatformMoveType.horizontal) {
+        p.worldX = p.baseX + sin(_time * p.moveSpeed + p.phase) * p.moveRange;
+      } else if (p.moveType == PlatformMoveType.vertical) {
+        p.worldY = p.baseY + sin(_time * p.moveSpeed + p.phase) * p.moveRange;
+      } else if (p.moveType == PlatformMoveType.crumblingCloud) {
+        if (p.respawnTimer > 0) {
+          p.respawnTimer = max(0, p.respawnTimer - dt);
+        } else if (p.crumbling) {
+          p.crumbleTimer -= dt;
+          if (p.crumbleTimer <= 0) {
+            p.crumbling = false;
+            p.respawnTimer = 2.2;
+            if (_standingPlatform == p) {
+              _standingPlatform = null;
+              _isGrounded = false;
+            }
+            _spawnBurst(p.worldX, p.worldY, const [
+              Colors.white,
+              Color(0xFFE0F2FE),
+              Color(0xFFFEF08A),
+            ], count: 10);
+          }
+        }
+      }
+    }
+    for (final pad in _bouncePads) {
+      if (pad.compressTimer > 0) {
+        pad.compressTimer = max(0, pad.compressTimer - dt);
+      }
+    }
+    for (final ring in _boostRings) {
+      if (ring.cooldown > 0) {
+        ring.cooldown = max(0, ring.cooldown - dt);
+      }
+    }
+    if (_shakeTimer > 0) {
+      _shakeTimer = max(0, _shakeTimer - dt);
+    }
+
+    // Carry hero along with moving platform if currently standing on one
+    if (_standingPlatform != null && _isGrounded) {
+      _heroX += _standingPlatform!.deltaX;
+      _heroY = _standingPlatform!.worldY;
+    }
+
+    // 1. Horizontal movement
+    double targetVx = 0;
+    if (!_goalReached) {
+      if (_leftHeld && !_rightHeld) {
+        targetVx = -_moveSpeed;
+        _facingRight = false;
+      } else if (_rightHeld && !_leftHeld) {
+        targetVx = _moveSpeed;
+        _facingRight = true;
+      }
+    }
+    _heroVx = ui.lerpDouble(_heroVx, targetVx, (dt * 14).clamp(0.0, 1.0))!;
+    double nextX = _heroX + _heroVx * dt;
+
+    // World left boundary & locked gate collision
+    if (nextX < 36) nextX = 36;
+    for (int i = 0; i < _gatePositions.length; i++) {
+      if (!_openedGates.contains(i)) {
+        final limit = _gatePositions[i] - 32;
+        if (_heroX <= limit + 8 && nextX > limit) {
+          nextX = limit;
+        }
+      }
+    }
+    if (nextX > _goalX + 40) nextX = _goalX + 40;
+    _heroX = nextX;
+
+    // Update coyote & jump buffer windows
+    if (_isGrounded) {
+      _coyoteTimer = _coyoteWindow;
+    } else if (_coyoteTimer > 0) {
+      _coyoteTimer = max(0, _coyoteTimer - dt);
+    }
+    if (_jumpBufferTimer > 0) {
+      _jumpBufferTimer = max(0, _jumpBufferTimer - dt);
+    }
+
+    // Fire buffered jump if grounded or within coyote window!
+    if (_jumpBufferTimer > 0 && _coyoteTimer > 0) {
+      _executeJump();
+    }
+
+    // 2. Vertical movement with asymmetric fall gravity + apex hang
+    final prevY = _heroY;
+    final bool atApex = !_isGrounded && _heroVy.abs() < 95 && _jumpHeld;
+    double grav = _heroVy >= 0 ? _riseGravity : _fallGravity;
+    if (atApex) grav *= 0.65;
+    if (_wonderMode) grav *= 0.84;
+
+    _heroVy = (_heroVy - grav * dt).clamp(_terminalFallSpeed, 1100.0);
+    _heroY += _heroVy * dt;
+
+    bool landedThisFrame = false;
+    WonderPlatform? landedPlat;
+
+    // One-way platform landing check (only when falling downward)
+    if (_heroVy <= 0) {
+      for (final p in _platforms) {
+        if (!p.isSolid) continue;
+        final withinX = (_heroX - p.worldX).abs() <= (p.width * 0.5 + 14);
+        if (withinX && prevY >= p.worldY - 8 && _heroY <= p.worldY) {
+          _heroY = p.worldY;
+          _heroVy = 0;
+          landedThisFrame = true;
+          landedPlat = p;
+          if (p.moveType == PlatformMoveType.crumblingCloud && !p.crumbling) {
+            p.crumbling = true;
+            p.crumbleTimer = 0.78;
+          }
+          break;
+        }
+      }
+    }
+
+    // Ground floor collision
+    if (!landedThisFrame && _heroY <= 0) {
+      _heroY = 0;
+      _heroVy = 0;
+      landedThisFrame = true;
+      landedPlat = null;
+    }
+
+    if (landedThisFrame) {
+      if (!_isGrounded && prevY - _heroY > 6) {
+        _heroSquashX = 1.24;
+        _heroSquashY = 0.78;
+      }
+      _isGrounded = true;
+      _standingPlatform = landedPlat;
+      // Fire buffered jump immediately on landing!
+      if (_jumpBufferTimer > 0) {
+        _executeJump();
+      }
+    } else {
+      _isGrounded = false;
+      _standingPlatform = null;
+    }
+
+    // 2b. Check Bouncy Spring Pads
+    for (final pad in _bouncePads) {
+      final dx = (_heroX - pad.worldX).abs();
+      if (dx < pad.width * 0.56 &&
+          _heroY >= pad.worldY &&
+          _heroY <= pad.worldY + 28 &&
+          _heroVy <= 40) {
+        pad.compressTimer = 0.28;
+        _heroVy = _wonderMode ? pad.launchVelocity * 1.1 : pad.launchVelocity;
+        _isGrounded = false;
+        _standingPlatform = null;
+        _coyoteTimer = 0;
+        _heroSquashX = 0.72;
+        _heroSquashY = 1.34;
+        _triggerShake(duration: 0.09, intensity: 3.5);
+        HapticFeedback.mediumImpact();
+        _spawnBurst(pad.worldX, pad.worldY + 24, const [
+          Color(0xFFFB7185),
+          Color(0xFFFDE047),
+          Colors.white,
+        ], count: 10);
+        _popups.add(
+          FloatingPopup(
+            x: pad.worldX,
+            y: pad.worldY + 56,
+            text: 'BOING! ↑',
+            color: const Color(0xFFFDE047),
+          ),
+        );
+      }
+    }
+
+    // 2c. Check Sky Boost Rings (launches hero forward & up!)
+    for (final ring in _boostRings) {
+      if (ring.cooldown > 0) continue;
+      final dx = _heroX - ring.worldX;
+      final dy = (_heroY + 34) - ring.worldY;
+      if (dx * dx + dy * dy < 42 * 42) {
+        ring.cooldown = 0.9;
+        _heroVx = _facingRight ? ring.boostVx : -ring.boostVx;
+        _heroVy = ring.boostVy;
+        _isGrounded = false;
+        _standingPlatform = null;
+        _heroSquashX = 1.28;
+        _heroSquashY = 0.76;
+        final bonus = _wonderMode ? 6 : 3;
+        _coinsEarned += bonus;
+        _triggerShake(duration: 0.1, intensity: 4.0);
+        HapticFeedback.mediumImpact();
+        _spawnBurst(ring.worldX, ring.worldY, const [
+          Color(0xFF38BDF8),
+          Color(0xFFFDE047),
+          Colors.white,
+        ], count: 16);
+        _popups.add(
+          FloatingPopup(
+            x: ring.worldX,
+            y: ring.worldY + 36,
+            text: 'TURBO! +$bonus ★',
+            color: const Color(0xFF38BDF8),
+          ),
+        );
+      }
+    }
+
+    // Relax squash & stretch smoothly back to 1.0
+    _heroSquashX = ui.lerpDouble(_heroSquashX, 1.0, (dt * 12).clamp(0.0, 1.0))!;
+    _heroSquashY = ui.lerpDouble(_heroSquashY, 1.0, (dt * 12).clamp(0.0, 1.0))!;
+
+    if (_hurtTimer > 0) _hurtTimer = max(0, _hurtTimer - dt);
+    if (_invincibleTimer > 0) _invincibleTimer = max(0, _invincibleTimer - dt);
+
+    // Proper game animation state machine: hurt > jump > walk > idle
+    final HeroAnimState nextState;
+    if (_hurtTimer > 0) {
+      nextState = HeroAnimState.hurt;
+    } else if (!_isGrounded) {
+      nextState = HeroAnimState.jump;
+    } else if (_heroVx.abs() > 16) {
+      nextState = HeroAnimState.walk;
+    } else {
+      nextState = HeroAnimState.idle;
+    }
+
+    if (nextState != _heroAnimState) {
+      _heroAnimState = nextState;
+      _stateAnimTime = 0;
+    }
+
+    switch (_heroAnimState) {
+      case HeroAnimState.hurt:
+        _stateAnimTime += dt * 8.0;
+        _animFrame = _stateAnimTime.floor() % 4;
+      case HeroAnimState.jump:
+        // Map vertical velocity cleanly across the 4 jump frames (takeoff -> rise -> apex -> fall)
+        if (_heroVy > 340) {
+          _animFrame = 0;
+        } else if (_heroVy > 80) {
+          _animFrame = 1;
+        } else if (_heroVy > -160) {
+          _animFrame = 2;
+        } else {
+          _animFrame = 3;
+        }
+      case HeroAnimState.walk:
+        final speedFactor = (_heroVx.abs() / _moveSpeed).clamp(0.45, 1.2);
+        _stateAnimTime += dt * 11.0 * speedFactor;
+        _animFrame = _stateAnimTime.floor() % 8;
+      case HeroAnimState.idle:
+        _stateAnimTime += dt * 4.5;
+        _animFrame = _stateAnimTime.floor() % 4;
+    }
+
+    // 3. Check '?' answer block head-bonks (when jumping upward)
+    final heroHeadY = _heroY + 62;
+    for (final block in _blocks) {
+      if (block.bounceOffset > 0) {
+        block.bounceOffset = max(0, block.bounceOffset - dt * 110);
+      }
+      if (block.shakeTimer > 0) {
+        block.shakeTimer = max(0, block.shakeTimer - dt);
+      }
+
+      if (_heroVy > 0 && !block.solved) {
+        final dx = (_heroX - block.worldX).abs();
+        final blockBottom = block.worldY - block.height / 2;
+        final blockTop = block.worldY + block.height / 2;
+        if (dx < block.width * 0.52 &&
+            heroHeadY >= blockBottom &&
+            heroHeadY <= blockTop + 18) {
+          _heroVy = -140; // bounce down gently
+          _onBlockBonked(block);
+        }
+      }
+    }
+
+    // 4. Update active question zone based on heroX
+    final computedZone =
+        ((_heroX + 80) ~/ _zoneWidth).clamp(0, _questions.length - 1);
+    if (computedZone != _activeZone && _openedGates.contains(_activeZone)) {
+      _activeZone = computedZone;
+      _showHint = false;
+      _statusBanner = null;
+    }
+
+    // 5. Collect coins
+    for (final c in _coins) {
+      if (c.collected) continue;
+      final dx = _heroX - c.worldX;
+      final dy = (_heroY + 34) - c.worldY;
+      if (dx * dx + dy * dy < 38 * 38) {
+        c.collected = true;
+        final bonus = _wonderMode ? 2 : 1;
+        _coinsEarned += bonus;
+        HapticFeedback.selectionClick();
+        _spawnBurst(c.worldX, c.worldY, const [
+          Color(0xFFFDE047),
+          Color(0xFFF59E0B),
+          Colors.white,
+        ], count: 7);
+        _popups.add(
+          FloatingPopup(
+            x: c.worldX,
+            y: c.worldY + 20,
+            text: '+$bonus',
+            color: const Color(0xFFFDE047),
+          ),
+        );
+      }
+    }
+
+    // 6. Collect Wonder Flower
+    for (final f in _flowers) {
+      if (f.collected) continue;
+      final dx = _heroX - f.worldX;
+      final dy = (_heroY + 34) - f.worldY;
+      if (dx * dx + dy * dy < 48 * 48) {
+        f.collected = true;
+        _activateWonderMode(f.worldX, f.worldY);
+      }
+    }
+
+    // Wonder mode countdown
+    if (_wonderMode) {
+      _wonderTimer -= dt;
+      if (_wonderTimer <= 0) {
+        _wonderMode = false;
+        _wonderTimer = 0;
+      }
+    }
+
+    // 7. Update patrolling slimes
+    for (final s in _slimes) {
+      if (s.squashed) {
+        s.squashTimer = max(0, s.squashTimer - dt);
+        continue;
+      }
+      s.worldX += s.speed * dt;
+      if (s.worldX < s.minX) {
+        s.worldX = s.minX;
+        s.speed = s.speed.abs();
+      } else if (s.worldX > s.maxX) {
+        s.worldX = s.maxX;
+        s.speed = -s.speed.abs();
+      }
+
+      // Check hero vs slime collision
+      final dx = (_heroX - s.worldX).abs();
+      if (dx < 34) {
+        if (_heroVy < -20 && _heroY > 18 && _heroY < 66) {
+          // Mario stomp!
+          s.squashed = true;
+          s.squashTimer = 0.55;
+          _heroVy = 460;
+          _coinsEarned += 2;
+          HapticFeedback.lightImpact();
+          _spawnBurst(s.worldX, 30, const [
+            Color(0xFF34D399),
+            Color(0xFFFDE047),
+            Colors.white,
+          ], count: 10);
+          _popups.add(
+            FloatingPopup(
+              x: s.worldX,
+              y: 65,
+              text: 'BOING! +2',
+              color: const Color(0xFF6EE7B7),
+            ),
+          );
+        } else if (_heroY < 26 && _invincibleTimer <= 0) {
+          // Trigger proper hurt state + playful knockback + brief invincibility
+          _hurtTimer = 0.55;
+          _invincibleTimer = 1.25;
+          _heroVx = _heroX < s.worldX ? -260 : 260;
+          _heroVy = 290;
+          _heroSquashX = 1.22;
+          _heroSquashY = 0.80;
+          HapticFeedback.heavyImpact();
+          _spawnBurst(_heroX, 40, const [
+            Color(0xFFFCA5A5),
+            Color(0xFFEF4444),
+            Colors.white,
+          ], count: 8);
+          _popups.add(
+            FloatingPopup(
+              x: _heroX,
+              y: 78,
+              text: 'Aduh!',
+              color: const Color(0xFFFCA5A5),
+            ),
+          );
+        }
+      }
+    }
+
+    // 8. Check Treasure Chest goal
+    if (!_goalReached &&
+        _openedGates.length == _questions.length &&
+        (_heroX - _goalX).abs() < 48) {
+      _goalReached = true;
+      HapticFeedback.mediumImpact();
+      _spawnBurst(_goalX, 60, const [
+        Color(0xFFFDE047),
+        Color(0xFFEC4899),
+        Color(0xFF38BDF8),
+        Color(0xFF34D399),
+      ], count: 28);
+      _popups.add(
+        FloatingPopup(
+          x: _goalX,
+          y: 110,
+          text: 'HARTA DITEMUKAN! ★',
+          color: const Color(0xFFFDE047),
+          life: 1.5,
+        ),
+      );
+      Future.delayed(const Duration(milliseconds: 950), _finishStage);
+    }
+
+    // 9. Update particles & popups
+    for (int i = _particles.length - 1; i >= 0; i--) {
+      final p = _particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy -= 520 * dt;
+      if (p.life <= 0) _particles.removeAt(i);
+    }
+    for (int i = _popups.length - 1; i >= 0; i--) {
+      final pop = _popups[i];
+      pop.life -= dt * 0.9;
+      pop.y += dt * 48;
+      if (pop.life <= 0) _popups.removeAt(i);
+    }
+
+    // 10. Smooth look-ahead camera follow (from 2d-games skill)
+    final lookAhead = _facingRight ? 55.0 : -35.0;
+    final desiredCamera = (_heroX - 180 + lookAhead).clamp(0.0, _goalX - 160);
+    _cameraX = ui.lerpDouble(_cameraX, desiredCamera, (dt * 6.5).clamp(0.0, 1.0))!;
+  }
+
+  void _onBlockBonked(WonderAnswerBlock block) {
+    if (_openedGates.contains(block.zoneIndex)) return;
+
+    block.hit = true;
+    if (block.isCorrect) {
+      block.solved = true;
+      block.bounceOffset = 22;
+      _openedGates.add(block.zoneIndex);
+
+      if (!_zoneHadMistake.contains(block.zoneIndex)) {
+        _firstTryCorrect++;
+        _streak++;
+      }
+
+      final reward = _wonderMode ? 10 : 5;
+      _coinsEarned += reward;
+      HapticFeedback.lightImpact();
+
+      _spawnBurst(block.worldX, block.worldY + 20, const [
+        Color(0xFF34D399),
+        Color(0xFFFDE047),
+        Colors.white,
+      ], count: 16);
+
+      _popups.add(
+        FloatingPopup(
+          x: block.worldX,
+          y: block.worldY + 55,
+          text: _wonderMode ? 'WONDER! +$reward ★' : 'BENAR! +$reward ★',
+          color: const Color(0xFF6EE7B7),
+          life: 1.2,
+        ),
+      );
+
+      final isLast = block.zoneIndex == _questions.length - 1;
+      _statusBanner = isLast
+          ? 'Hebat! Gerbang terakhir terbuka — lari ke Peti Harta di kanan!'
+          : 'Benar! Gerbang terbuka — lanjut lari ke kanan →';
+      _statusBannerColor = AppTheme.emerald;
+
+      // Auto-spawn a Wonder Flower nearby when streak reaches 3!
+      if (_streak == 3 && !_wonderMode) {
+        _flowers.add(
+          WonderFlowerItem(
+            worldX: _gatePositions[block.zoneIndex] + 70,
+            worldY: 165,
+          ),
+        );
+      }
+    } else {
+      block.shakeTimer = 0.35;
+      _zoneHadMistake.add(block.zoneIndex);
+      _streak = 0;
+      HapticFeedback.heavyImpact();
+      _showHint = true;
+      _statusBanner = 'Hampir! Coba lihat petunjuknya lalu sundul blok lain ya.';
+      _statusBannerColor = AppTheme.coral;
+      _popups.add(
+        FloatingPopup(
+          x: block.worldX,
+          y: block.worldY + 46,
+          text: 'Coba lagi!',
+          color: const Color(0xFFFCA5A5),
+        ),
+      );
+    }
+  }
+
+  void _activateWonderMode(double x, double y) {
+    _wonderMode = true;
+    _wonderTimer = 18.0;
+    _coinsEarned += 5;
+    HapticFeedback.mediumImpact();
+    _spawnBurst(x, y, const [
+      Color(0xFFFDE047),
+      Color(0xFFEC4899),
+      Color(0xFFA855F7),
+      Color(0xFF38BDF8),
+    ], count: 24);
+    _popups.add(
+      FloatingPopup(
+        x: x,
+        y: y + 40,
+        text: 'WONDER MODE! ★ 2x',
+        color: const Color(0xFFFDE047),
+        life: 1.5,
+      ),
+    );
+    _statusBanner = '✨ WONDER MODE AKTIF! Lompatan super tinggi & koin 2x!';
+    _statusBannerColor = const Color(0xFF9333EA);
+  }
+
+  int _computeStars() {
+    final ratio = _firstTryCorrect / _questions.length;
+    if (ratio >= 0.85) return 3;
+    if (ratio >= 0.6) return 2;
+    return 1;
+  }
+
+  Future<void> _finishStage() async {
+    if (_finished || !mounted) return;
+    final elapsed = DateTime.now().difference(_startedAt).inSeconds;
+    final stars = _computeStars();
+    await widget.appState.recordSession(
+      SessionRecord(
+        id: '${DateTime.now().millisecondsSinceEpoch}',
+        timestamp: DateTime.now(),
+        gradeId: widget.topic.gradeId,
+        topicId: widget.topic.id,
+        stageNumber: widget.stageNumber,
+        totalQuestions: _questions.length,
+        correctAnswers: _firstTryCorrect,
+        durationSeconds: elapsed < 1 ? 1 : elapsed,
+        starsEarned: stars,
+        hintsUsed: _hintsUsed,
+      ),
+    );
+    if (mounted) {
+      setState(() => _finished = true);
+    }
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    final isDown = event is KeyDownEvent || event is KeyRepeatEvent;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyA) {
+      _leftHeld = isDown;
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.keyD) {
+      _rightHeld = isDown;
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.keyW) {
+      if (event is KeyDownEvent) {
+        _triggerJump();
+      } else if (event is KeyUpEvent) {
+        _releaseJump();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_finished) {
+      return _buildVictoryScreen();
+    }
+
+    final currentQ = _questions[_activeZone];
+
+    return Focus(
+      focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0EA5E9),
+        body: SafeArea(
+          child: Column(
+            children: [
+              // Top Question & HUD Bar
+              _buildTopHud(currentQ),
+
+              // Main 2.5D Mario Wonder Diorama Viewport
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: WonderWorldPainter(
+                          spriteSheet: _spriteSheet,
+                          characterSheet: _characterSheet,
+                          explorerStateSheet: _explorerStateSheet,
+                          groundTileset: _groundTileset,
+                          skyPlatformTileset: _skyPlatformTileset,
+                          propsSheet: _propsSheet,
+                          biome: _biome,
+                          characterIndex: widget.appState.settings.avatarIndex,
+                          heroAnimState: _heroAnimState,
+                          animFrame: _animFrame,
+                          isHurtFlashing:
+                              _hurtTimer > 0 && ((_time * 18).floor().isEven),
+                          cameraX: _cameraX,
+                          heroX: _heroX,
+                          heroY: _heroY,
+                          heroVx: _heroVx,
+                          heroVy: _heroVy,
+                          facingRight: _facingRight,
+                          heroSquashX: _heroSquashX,
+                          heroSquashY: _heroSquashY,
+                          time: _time,
+                          wonderMode: _wonderMode,
+                          wonderTimer: _wonderTimer,
+                          primaryColor: widget.topic.primaryColor,
+                          accentColor: widget.topic.accentColor,
+                          blocks: _blocks,
+                          platforms: _platforms,
+                          bouncePads: _bouncePads,
+                          boostRings: _boostRings,
+                          sceneryProps: _sceneryProps,
+                          coins: _coins,
+                          slimes: _slimes,
+                          flowers: _flowers,
+                          particles: _particles,
+                          popups: _popups,
+                          gatePositions: _gatePositions,
+                          arenaStartXs: _arenaStartXs,
+                          openedGates: _openedGates,
+                          goalX: _goalX,
+                          goalReached: _goalReached,
+                          shakeOffset: _shakeTimer > 0
+                              ? Offset(
+                                  sin(_time * 85) * _shakeIntensity * (_shakeTimer / 0.12),
+                                  cos(_time * 95) * _shakeIntensity * 0.6 * (_shakeTimer / 0.12),
+                                )
+                              : Offset.zero,
+                        ),
+                      ),
+                    ),
+
+                    // Floating hint / feedback banner
+                    if (_statusBanner != null || _showHint)
+                      Positioned(
+                        top: 10,
+                        left: 14,
+                        right: 14,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_statusBanner != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _statusBannerColor.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(14),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Colors.black26,
+                                      blurRadius: 8,
+                                      offset: Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  _statusBanner!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            if (_showHint) ...[
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFFBEB)
+                                      .withValues(alpha: 0.96),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: AppTheme.amber),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.lightbulb_rounded,
+                                      color: AppTheme.amber,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        currentQ.hint,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.inkDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // Kid-friendly Arcade Controls Bar
+              _buildControlsBar(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopHud(MathQuestion currentQ) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      decoration: BoxDecoration(
+        color: _wonderMode ? const Color(0xFF3B0764) : Colors.white,
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 2)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: Icon(
+                  Icons.arrow_back_rounded,
+                  color: _wonderMode ? Colors.white : AppTheme.inkDark,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Wonder 2.5D • Lv ${widget.stageNumber} (${_biome.name})',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: _wonderMode
+                            ? const Color(0xFFFDE047)
+                            : widget.topic.primaryColor,
+                      ),
+                    ),
+                    Text(
+                      _activeZone < _arenaStartXs.length &&
+                              _heroX < _arenaStartXs[_activeZone] - 20
+                          ? 'Zona ${_activeZone + 1} • Jelajahi platform ke Arena Soal →'
+                          : 'Soal ${_activeZone + 1} / ${_questions.length} • Sundul blok jawaban!',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _wonderMode ? Colors.white70 : AppTheme.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Coin pill
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.star_rounded, size: 16, color: AppTheme.amber),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$_coinsEarned',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFFB45309),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              // Hint toggle button
+              IconButton(
+                tooltip: 'Petunjuk',
+                onPressed: () {
+                  if (!_showHint) {
+                    _hintsUsed++;
+                  }
+                  setState(() => _showHint = !_showHint);
+                },
+                icon: Icon(
+                  Icons.lightbulb_outline_rounded,
+                  color: _showHint ? AppTheme.amber : AppTheme.inkMuted,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: _wonderMode
+                  ? const Color(0xFF581C87)
+                  : widget.topic.primaryColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: _wonderMode
+                    ? const Color(0xFFF472B6)
+                    : widget.topic.primaryColor.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Text(
+              currentQ.prompt,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: _wonderMode ? Colors.white : AppTheme.inkDark,
+                height: 1.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildControlsBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      color: _wonderMode ? const Color(0xFF1E1B4B) : const Color(0xFF78350F),
+      child: Row(
+        children: [
+          _HoldButton(
+            icon: Icons.arrow_back_rounded,
+            label: 'KIRI',
+            color: const Color(0xFF38BDF8),
+            onChanged: (down) => _leftHeld = down,
+          ),
+          const SizedBox(width: 12),
+          _HoldButton(
+            icon: Icons.arrow_forward_rounded,
+            label: 'KANAN',
+            color: const Color(0xFF38BDF8),
+            onChanged: (down) => _rightHeld = down,
+          ),
+          const Spacer(),
+          if (_wonderMode)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              margin: const EdgeInsets.only(right: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEC4899),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '✨ ${_wonderTimer.ceil()}d',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          GestureDetector(
+            onTapDown: (_) => _triggerJump(),
+            onTapUp: (_) => _releaseJump(),
+            onTapCancel: _releaseJump,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: _wonderMode
+                      ? const [Color(0xFFEC4899), Color(0xFFA855F7)]
+                      : const [Color(0xFFF59E0B), Color(0xFFEA580C)],
+                ),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black38,
+                    blurRadius: 6,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  width: 2,
+                ),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 22),
+                  SizedBox(width: 6),
+                  Text(
+                    'LOMPAT',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVictoryScreen() {
+    final stars = _computeStars();
+    final accuracy = (_firstTryCorrect / _questions.length * 100).round();
+
+    return Scaffold(
+      backgroundColor: AppTheme.creamBg,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 440),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 20,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.emoji_events_rounded,
+                      size: 48,
+                      color: AppTheme.amber,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Petualangan Wonder Selesai!',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.inkDark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${widget.topic.islandName} • Level ${widget.stageNumber}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(3, (i) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Icon(
+                          Icons.star_rounded,
+                          size: 44,
+                          color: i < stars
+                              ? AppTheme.amber
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatPill(
+                          label: 'Akurasi',
+                          value: '$accuracy%',
+                          color: AppTheme.emerald,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _StatPill(
+                          label: 'Koin Bintang',
+                          value: '$_coinsEarned',
+                          color: AppTheme.amber,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: widget.topic.primaryColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      icon: const Icon(Icons.map_rounded),
+                      label: const Text('Kembali ke Peta Pulau'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HoldButton extends StatefulWidget {
+  const _HoldButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_HoldButton> createState() => _HoldButtonState();
+}
+
+class _HoldButtonState extends State<_HoldButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool v) {
+    if (_pressed == v) return;
+    setState(() => _pressed = v);
+    widget.onChanged(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.93 : 1.0,
+        duration: const Duration(milliseconds: 70),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          decoration: BoxDecoration(
+            color: _pressed ? widget.color : widget.color.withValues(alpha: 0.88),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 2),
+            boxShadow: const [
+              BoxShadow(color: Colors.black26, blurRadius: 5, offset: Offset(0, 3)),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(widget.icon, color: Colors.white, size: 22),
+              const SizedBox(width: 4),
+              Text(
+                widget.label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  const _StatPill({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: color,
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.inkMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

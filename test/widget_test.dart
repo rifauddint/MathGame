@@ -106,4 +106,42 @@ void main() {
     expect(find.text('Laporan Belajar'), findsOneWidget);
     expect(find.text('Atur Kelas & Materi'), findsOneWidget);
   });
+
+  testWidgets('Wonder 2.5D mode launches from HomeWorldScreen with arcade controls',
+      (WidgetTester tester) async {
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(MathIslandApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Wonder 2.5D'), findsOneWidget);
+    await tester.tap(find.text('Wonder 2.5D'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('KIRI'), findsOneWidget);
+    expect(find.text('KANAN'), findsOneWidget);
+    expect(find.text('LOMPAT'), findsOneWidget);
+  });
+
+  testWidgets('Profile dialog lets child switch Math Character and save name',
+      (WidgetTester tester) async {
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(MathIslandApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.text('Petualang'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Profil & Pilih Karakter'), findsOneWidget);
+    await tester.tap(find.text('Robo-Pi'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Simpan Profil'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(state.settings.avatarIndex, 2);
+  });
 }

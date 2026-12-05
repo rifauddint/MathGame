@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../models/curriculum.dart';
+import '../models/math_character.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/character_profile_dialog.dart';
 import '../widgets/isometric_world_canvas.dart';
 import '../widgets/pin_dialog.dart';
 import 'gameplay_screen.dart';
 import 'parent_dashboard_screen.dart';
 import 'trophy_room_screen.dart';
+import 'wonder_adventure_screen.dart';
 
 class HomeWorldScreen extends StatefulWidget {
   const HomeWorldScreen({super.key, required this.appState});
@@ -62,7 +65,7 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
                         Row(
                           children: [
                             GestureDetector(
-                              onTap: () => _openTrophyRoom(context),
+                              onTap: () => _openProfileEditor(context),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
@@ -82,22 +85,41 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const CircleAvatar(
+                                    CircleAvatar(
                                       radius: 14,
-                                      backgroundColor: AppTheme.coral,
-                                      child: Text('🧭', style: TextStyle(fontSize: 15)),
+                                      backgroundColor: MathCharacter.byIndex(
+                                        state.settings.avatarIndex,
+                                      ).color,
+                                      child: Icon(
+                                        MathCharacter.byIndex(
+                                          state.settings.avatarIndex,
+                                        ).badgeIcon,
+                                        size: 16,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          state.settings.childName,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 13,
-                                            color: AppTheme.inkDark,
-                                          ),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              state.settings.childName,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 13,
+                                                color: AppTheme.inkDark,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Icon(
+                                              Icons.edit_rounded,
+                                              size: 12,
+                                              color: AppTheme.inkMuted,
+                                            ),
+                                          ],
                                         ),
                                         Text(
                                           state.activeGrade.name,
@@ -192,6 +214,11 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
                         selectedTopic,
                         stage,
                       ),
+                      onStartWonderStage: (stage) => _startWonderStage(
+                        context,
+                        selectedTopic,
+                        stage,
+                      ),
                     ),
                   ),
                 ],
@@ -247,6 +274,28 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
           topic: topic,
           stageNumber: stageNumber,
         ),
+      ),
+    );
+  }
+
+  void _startWonderStage(BuildContext context, MathTopic topic, int stageNumber) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WonderAdventureScreen(
+          appState: widget.appState,
+          topic: topic,
+          stageNumber: stageNumber,
+        ),
+      ),
+    );
+  }
+
+  void _openProfileEditor(BuildContext context) {
+    showDialog<bool>(
+      context: context,
+      builder: (_) => CharacterProfileDialog(
+        appState: widget.appState,
+        onOpenTrophyRoom: () => _openTrophyRoom(context),
       ),
     );
   }
@@ -364,12 +413,14 @@ class _SelectedIslandCard extends StatelessWidget {
     required this.appState,
     required this.nextStage,
     required this.onStartStage,
+    required this.onStartWonderStage,
   });
 
   final MathTopic topic;
   final AppState appState;
   final int nextStage;
   final ValueChanged<int> onStartStage;
+  final ValueChanged<int> onStartWonderStage;
 
   @override
   Widget build(BuildContext context) {
@@ -488,18 +539,42 @@ class _SelectedIslandCard extends StatelessWidget {
             }),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => onStartStage(nextStage),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: topic.primaryColor,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => onStartStage(nextStage),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: topic.primaryColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: Text(
+                    'Jembatan Lv $nextStage',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                ),
               ),
-              icon: const Icon(Icons.play_arrow_rounded, size: 22),
-              label: Text('Bangun Jembatan • Level $nextStage'),
-            ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => onStartWonderStage(nextStage),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF9333EA),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  ),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                  label: Text(
+                    'Wonder 2.5D',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
