@@ -1,0 +1,109 @@
+import 'dart:math';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:math_island/data/curriculum_registry.dart';
+import 'package:math_island/data/question_generator.dart';
+import 'package:math_island/main.dart';
+import 'package:math_island/models/curriculum.dart';
+import 'package:math_island/models/progress.dart';
+import 'package:math_island/state/app_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('Default curriculum is Kelas 5 SD with 5 core topics', () async {
+    final state = AppState();
+    await state.load();
+
+    expect(state.settings.activeGradeId, 'sd_5');
+    expect(state.activeGrade.name, 'Kelas 5 SD');
+    expect(state.activeTopics.length, 5);
+  });
+
+  test('QuestionGenerator generates valid questions for every grade and topic', () {
+    final generator = QuestionGenerator(random: Random(42));
+    for (final grade in CurriculumRegistry.grades) {
+      for (final topic in grade.topics) {
+        for (final diff in DifficultyLevel.values) {
+          final qs = generator.generateStage(
+            topicId: topic.id,
+            difficulty: diff,
+            count: 6,
+          );
+          expect(qs.length, 6);
+          for (final q in qs) {
+            expect(q.options.length, 4);
+            expect(q.options.toSet().length, 4, reason: 'Duplicate options in ${q.id}');
+            expect(q.correctIndex, inInclusiveRange(0, 3));
+            expect(q.prompt.isNotEmpty, isTrue);
+            expect(q.hint.isNotEmpty, isTrue);
+          }
+        }
+      }
+    }
+  });
+
+  test('AppState tracks session analytics, grade switching, and topic toggles', () async {
+    final state = AppState();
+    await state.load();
+
+    await state.recordSession(
+      SessionRecord(
+        id: 's1',
+        timestamp: DateTime.now(),
+        gradeId: 'sd_5',
+        topicId: 'sd5_volume_3d',
+        stageNumber: 1,
+        totalQuestions: 5,
+        correctAnswers: 4,
+        durationSeconds: 45,
+        starsEarned: 2,
+        hintsUsed: 1,
+      ),
+    );
+
+    expect(state.totalQuestionsAnswered, 5);
+    expect(state.totalCorrectAnswers, 4);
+    expect(state.overallAccuracy, 80.0);
+    expect(state.getStageStars('sd5_volume_3d', 1), 2);
+
+    await state.toggleTopic('sd5_skala_data', false);
+    expect(state.activeTopics.length, 4);
+
+    await state.setActiveGrade('sd_6');
+    expect(state.activeGrade.name, 'Kelas 6 SD');
+    expect(state.activeTopics.length, 3);
+  });
+
+  testWidgets('HomeWorldScreen renders Child Mode and opens Parent Mode with PIN',
+      (WidgetTester tester) async {
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(MathIslandApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Kelas 5 SD'), findsOneWidget);
+    expect(find.text('Orang Tua'), findsOneWidget);
+    expect(find.text('Misi Harian'), findsOneWidget);
+
+    // Open Parent Mode PIN dialog
+    await tester.tap(find.text('Orang Tua'));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Mode Orang Tua'), findsOneWidget);
+
+    // Enter default PIN 1234
+    for (final d in ['1', '2', '3', '4']) {
+      await tester.tap(find.text(d));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Laporan Belajar'), findsOneWidget);
+    expect(find.text('Atur Kelas & Materi'), findsOneWidget);
+  });
+}
