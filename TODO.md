@@ -23,6 +23,9 @@ Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengemb
   - **Pixel-Art Sky Backdrop & Map Objects**: `wonder_sky_bg.png`, `gate_arch.png` (animasi tenggelam mulus saat terbuka), `grass_tree.png`, `cloud_platform.png`, `props_spritesheet.png` (`bounce_pad`, `crystal_gate`, `island_tree`, `booster_ring`), `wonder_spritesheet.png` (slime, koin, Wonder Flower, peti harta).
 - [x] **Visual Soal di Langit (`MathVisualWidget`)**:
   - Kartu awan `Gambar Soal` muncul otomatis di pojok kanan atas untuk soal bergambar (kubus 3D, bangun datar 2D, pecahan, diagram batang, lintasan kecepatan) dengan tombol lipat/buka.
+- [x] **Papan Coret-Coret / Math Scratchpad** ([math_scratchpad_sheet.dart](lib/widgets/math_scratchpad_sheet.dart)):
+  - Kanvas kertas kotak-kotak matematika untuk corat-coret hitung bersusun, tersedia di **kedua mode** (tombol `Coretan` di Jembatan Ajaib / non-game & ikon `✏️` di Wonder 2.5D).
+  - Dilengkapi 4 warna tinta, ukuran tipis/tebal, penghapus, undo, bersihkan semua, menampilkan teks soal aktif, dan otomatis reset saat pindah soal berikutnya.
 - [x] **Offline SFX & Layout Responsif**:
   - Terintegrasi dengan `SoundService` (`jump`, `correct`, `wrong`, `victory`, `tap`) dan tombol mute dari `origin/main`.
 - [x] **Automated Tests & Skills**:

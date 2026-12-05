@@ -144,4 +144,26 @@ void main() {
 
     expect(state.settings.avatarIndex, 2);
   });
+
+  testWidgets('Scratchpad opens from GameplayScreen (non-game) with drawing tools',
+      (WidgetTester tester) async {
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(MathIslandApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.text('Jembatan Lv 1'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Coretan'), findsOneWidget);
+    await tester.tap(find.text('Coretan'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Papan Coret-Coret'), findsOneWidget);
+    expect(find.text('Hapus'), findsOneWidget);
+    expect(find.text('Selesai'), findsOneWidget);
+  });
 }

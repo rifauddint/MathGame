@@ -8,6 +8,7 @@ import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bridge_adventure_scene.dart';
+import '../widgets/math_scratchpad_sheet.dart';
 import '../widgets/math_visual_widget.dart';
 
 class GameplayScreen extends StatefulWidget {
@@ -38,6 +39,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
   bool _answered = false;
   bool _showHint = false;
   bool _finished = false;
+  final List<ScratchStroke> _scratchStrokes = [];
 
   @override
   void initState() {
@@ -79,6 +81,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
         _selectedOption = null;
         _answered = false;
         _showHint = false;
+        _scratchStrokes.clear();
       });
     } else {
       await _finishStage();
@@ -144,7 +147,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
         actions: [
           if (_streak >= 2)
             Container(
-              margin: const EdgeInsets.only(right: 12),
+              margin: const EdgeInsets.only(right: 8),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: AppTheme.coral.withValues(alpha: 0.14),
@@ -159,6 +162,33 @@ class _GameplayScreenState extends State<GameplayScreen> {
                 ),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: TextButton.icon(
+              onPressed: () {
+                SoundService.instance.playTap();
+                MathScratchpadSheet.show(
+                  context,
+                  questionPrompt: _current.prompt,
+                  strokes: _scratchStrokes,
+                  accentColor: widget.topic.primaryColor,
+                );
+              },
+              style: TextButton.styleFrom(
+                backgroundColor: widget.topic.primaryColor.withValues(alpha: 0.12),
+                foregroundColor: widget.topic.primaryColor,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.draw_rounded, size: 17),
+              label: const Text(
+                'Coretan',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
         ],
       ),
       body: SafeArea(

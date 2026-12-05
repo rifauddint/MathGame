@@ -13,6 +13,7 @@ import '../models/question.dart';
 import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/math_scratchpad_sheet.dart';
 import '../widgets/math_visual_widget.dart';
 import '../widgets/wonder_world_painter.dart';
 
@@ -65,6 +66,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   final Set<LogicalKeyboardKey> _heldKeys = {};
   final Map<int, double> _gateOpenProgress = {};
   bool _showVisualCloud = true;
+  final List<ScratchStroke> _scratchStrokes = [];
   bool _wasInArena = false;
   int _lastWonderSecond = 0;
   Duration _lastTick = Duration.zero;
@@ -631,6 +633,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _activeZone = computedZone;
       _showHint = false;
       _statusBanner = null;
+      _scratchStrokes.clear();
     }
 
     // 5. Collect coins
@@ -1348,7 +1351,28 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                   ],
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
+              // Scratchpad ("Papan Coret-Coret") button
+              IconButton(
+                tooltip: 'Papan Coret-Coret',
+                onPressed: () {
+                  _leftHeld = false;
+                  _rightHeld = false;
+                  _heldKeys.clear();
+                  SoundService.instance.playTap();
+                  MathScratchpadSheet.show(
+                    context,
+                    questionPrompt: currentQ.prompt,
+                    strokes: _scratchStrokes,
+                    accentColor: widget.topic.primaryColor,
+                  );
+                },
+                icon: Icon(
+                  Icons.draw_rounded,
+                  color: _wonderMode ? const Color(0xFFFDE047) : AppTheme.oceanMid,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
               // Hint toggle button
               IconButton(
                 tooltip: 'Petunjuk',
