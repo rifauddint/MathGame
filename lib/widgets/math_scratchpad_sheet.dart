@@ -243,81 +243,90 @@ class _MathScratchpadSheetState extends State<MathScratchpadSheet> {
             ),
           ),
 
-          // Kid-friendly Drawing Toolbar
+          // Kid-friendly Drawing Toolbar (Wrap ensures 100% visibility & tapability on narrow phones!)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Row(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
               children: [
-                // Color dots
-                for (final color in _palette)
-                  GestureDetector(
-                    onTap: () => setState(() {
-                      _selectedColor = color;
-                      _isEraser = false;
-                    }),
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      margin: const EdgeInsets.only(right: 6),
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: (!_isEraser && _selectedColor == color)
-                              ? AppTheme.amber
-                              : Colors.white,
-                          width: (!_isEraser && _selectedColor == color) ? 3 : 1.5,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 3,
-                            offset: Offset(0, 1),
+                // Color dots group
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final color in _palette)
+                      GestureDetector(
+                        onTap: () => setState(() {
+                          _selectedColor = color;
+                          _isEraser = false;
+                        }),
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: (!_isEraser && _selectedColor == color)
+                                  ? AppTheme.amber
+                                  : Colors.white,
+                              width: (!_isEraser && _selectedColor == color)
+                                  ? 3
+                                  : 1.5,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black12,
+                                blurRadius: 3,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
+                  ],
+                ),
+
+                // Tools + Undo + Clear All (always clickable, never clipped!)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ToolChip(
+                      icon: Icons.line_weight_rounded,
+                      label: _strokeWidth > 4 ? 'Tebal' : 'Tipis',
+                      active: !_isEraser,
+                      onTap: () => setState(() {
+                        _isEraser = false;
+                        _strokeWidth = _strokeWidth > 4 ? 3.5 : 6.5;
+                      }),
                     ),
-                  ),
-
-                const SizedBox(width: 4),
-                // Thin / Thick toggle
-                _ToolChip(
-                  icon: Icons.line_weight_rounded,
-                  label: _strokeWidth > 4 ? 'Tebal' : 'Tipis',
-                  active: !_isEraser,
-                  onTap: () => setState(() {
-                    _isEraser = false;
-                    _strokeWidth = _strokeWidth > 4 ? 3.5 : 6.5;
-                  }),
-                ),
-                const SizedBox(width: 6),
-
-                // Eraser toggle
-                _ToolChip(
-                  icon: Icons.auto_fix_normal_rounded,
-                  label: 'Hapus',
-                  active: _isEraser,
-                  activeColor: AppTheme.coral,
-                  onTap: () => setState(() => _isEraser = !_isEraser),
-                ),
-                const Spacer(),
-
-                // Undo
-                IconButton(
-                  tooltip: 'Urungkan (Undo)',
-                  onPressed: widget.strokes.isEmpty ? null : _undo,
-                  icon: const Icon(Icons.undo_rounded),
-                  visualDensity: VisualDensity.compact,
-                ),
-                // Clear all
-                IconButton(
-                  tooltip: 'Bersihkan Semua',
-                  onPressed: widget.strokes.isEmpty ? null : _clearAll,
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: AppTheme.coral,
-                  ),
-                  visualDensity: VisualDensity.compact,
+                    const SizedBox(width: 6),
+                    _ToolChip(
+                      icon: Icons.auto_fix_normal_rounded,
+                      label: 'Hapus',
+                      active: _isEraser,
+                      activeColor: AppTheme.coral,
+                      onTap: () => setState(() => _isEraser = !_isEraser),
+                    ),
+                    const SizedBox(width: 6),
+                    _ToolChip(
+                      icon: Icons.undo_rounded,
+                      label: 'Undo',
+                      active: false,
+                      onTap: _undo,
+                    ),
+                    const SizedBox(width: 6),
+                    _ToolChip(
+                      icon: Icons.delete_outline_rounded,
+                      label: 'Bersihkan',
+                      active: true,
+                      activeColor: AppTheme.coral,
+                      onTap: _clearAll,
+                    ),
+                  ],
                 ),
               ],
             ),

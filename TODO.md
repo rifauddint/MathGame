@@ -26,6 +26,11 @@ Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengemb
 - [x] **Papan Coret-Coret / Math Scratchpad** ([math_scratchpad_sheet.dart](lib/widgets/math_scratchpad_sheet.dart)):
   - Kanvas kertas kotak-kotak matematika untuk corat-coret hitung bersusun, tersedia di **kedua mode** (tombol `Coretan` di Jembatan Ajaib / non-game & ikon `✏️` di Wonder 2.5D).
   - Dilengkapi 4 warna tinta, ukuran tipis/tebal, penghapus, undo, bersihkan semua, menampilkan teks soal aktif, dan otomatis reset saat pindah soal berikutnya.
+- [x] **Ikon Aplikasi PixelLab, Virtual Joystick, BGM & Action SFX**:
+  - Ikon aplikasi pixel-art pulau matematika (`assets/icon/app_icon.png`) terpasang ke seluruh `mipmap-*` Android & icon Web.
+  - Virtual Joystick horizontal halus + tombol `LOMPAT` di Wonder 2.5D.
+  - BGM chiptune tropis looping (`bgm_island.wav`) + SFX spesifik tiap aksi (`coin`, `boing`, `boost`, `wonder`, `hurt`, `jump`, `correct`, `wrong`, `victory`) dengan tombol mute di HUD.
+  - Jarak parkour antar soal diperluas (`zoneWidth = 1480`, area parkour ~840px) dengan *safe spawn runway* (nol bounce pad di titik spawn awal) dan UI banner/gambar soal terpisah rapi dengan tombol `✕` besar.
 - [x] **Offline SFX & Layout Responsif**:
   - Terintegrasi dengan `SoundService` (`jump`, `correct`, `wrong`, `victory`, `tap`) dan tombol mute dari `origin/main`.
 - [x] **Automated Tests & Skills**:

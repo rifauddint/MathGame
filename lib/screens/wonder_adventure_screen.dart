@@ -90,14 +90,14 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   double _cameraX = 0;
 
   // Input flags & platformer feel timers (from platformer skill)
-  bool _leftHeld = false;
-  bool _rightHeld = false;
+  double _joystickAxis = 0.0; // -1.0 (left) .. 0.0 .. +1.0 (right)
   bool _jumpHeld = false;
   bool _isGrounded = true;
   double _coyoteTimer = 0;
   double _jumpBufferTimer = 0;
   double _shakeTimer = 0;
   double _shakeIntensity = 0;
+  double _bannerTimer = 0;
   WonderPlatform? _standingPlatform;
 
   // World objects
@@ -143,6 +143,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     );
     _buildWorld();
     _loadSpriteSheet();
+    SoundService.instance.startBgm();
     _ticker = createTicker(_onTick)..start();
   }
 
@@ -212,6 +213,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
 
   @override
   void dispose() {
+    SoundService.instance.stopBgm();
     _ticker.dispose();
     _focusNode.dispose();
     _paintTick.dispose();
@@ -376,6 +378,12 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     if (_shakeTimer > 0) {
       _shakeTimer = max(0, _shakeTimer - dt);
     }
+    if (_bannerTimer > 0) {
+      _bannerTimer = max(0, _bannerTimer - dt);
+      if (_bannerTimer == 0 && _statusBanner != null) {
+        _statusBanner = null;
+      }
+    }
 
     // Carry hero along with moving platform if currently standing on one
     if (_standingPlatform != null && _isGrounded) {
@@ -383,23 +391,23 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _heroY = _standingPlatform!.worldY;
     }
 
-    // 1. Smooth frame-rate-independent horizontal movement (zero stutter!)
-    final movingLeft = _leftHeld ||
-        _heldKeys.contains(LogicalKeyboardKey.arrowLeft) ||
+    // 1. Smooth frame-rate-independent horizontal movement (joystick + keyboard!)
+    final keyLeft = _heldKeys.contains(LogicalKeyboardKey.arrowLeft) ||
         _heldKeys.contains(LogicalKeyboardKey.keyA);
-    final movingRight = _rightHeld ||
-        _heldKeys.contains(LogicalKeyboardKey.arrowRight) ||
+    final keyRight = _heldKeys.contains(LogicalKeyboardKey.arrowRight) ||
         _heldKeys.contains(LogicalKeyboardKey.keyD);
 
+    double inputAxis = _joystickAxis;
+    if (keyLeft && !keyRight) {
+      inputAxis = -1.0;
+    } else if (keyRight && !keyLeft) {
+      inputAxis = 1.0;
+    }
+
     double targetVx = 0;
-    if (!_goalReached) {
-      if (movingLeft && !movingRight) {
-        targetVx = -_moveSpeed;
-        _facingRight = false;
-      } else if (movingRight && !movingLeft) {
-        targetVx = _moveSpeed;
-        _facingRight = true;
-      }
+    if (!_goalReached && inputAxis.abs() > 0.08) {
+      targetVx = inputAxis.clamp(-1.0, 1.0) * _moveSpeed;
+      _facingRight = inputAxis > 0;
     }
     final vxBlend = 1.0 - exp(-18.0 * dt);
     _heroVx = ui.lerpDouble(_heroVx, targetVx, vxBlend)!;
@@ -506,6 +514,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         _heroSquashY = 1.34;
         _triggerShake(duration: 0.09, intensity: 3.5);
         HapticFeedback.mediumImpact();
+        SoundService.instance.playBoing();
         _spawnBurst(pad.worldX, pad.worldY + 24, const [
           Color(0xFFFB7185),
           Color(0xFFFDE047),
@@ -539,6 +548,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         _coinsEarned += bonus;
         _triggerShake(duration: 0.1, intensity: 4.0);
         HapticFeedback.mediumImpact();
+        SoundService.instance.playBoost();
         _spawnBurst(ring.worldX, ring.worldY, const [
           Color(0xFF38BDF8),
           Color(0xFFFDE047),
@@ -646,6 +656,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         final bonus = _wonderMode ? 2 : 1;
         _coinsEarned += bonus;
         HapticFeedback.selectionClick();
+        SoundService.instance.playCoin();
         _spawnBurst(c.worldX, c.worldY, const [
           Color(0xFFFDE047),
           Color(0xFFF59E0B),
@@ -707,6 +718,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
           _heroVy = 460;
           _coinsEarned += 2;
           HapticFeedback.lightImpact();
+          SoundService.instance.playBoing();
           _spawnBurst(s.worldX, 30, const [
             Color(0xFF34D399),
             Color(0xFFFDE047),
@@ -729,6 +741,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
           _heroSquashX = 1.22;
           _heroSquashY = 0.80;
           HapticFeedback.heavyImpact();
+          SoundService.instance.playHurt();
           _spawnBurst(_heroX, 40, const [
             Color(0xFFFCA5A5),
             Color(0xFFEF4444),
@@ -831,9 +844,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
 
       final isLast = block.zoneIndex == _questions.length - 1;
       _statusBanner = isLast
-          ? 'Hebat! Gerbang terakhir terbuka — lari ke Peti Harta di kanan!'
-          : 'Benar! Gerbang terbuka — lanjut lari ke kanan →';
+          ? 'Hebat! Gerbang terbuka — lari ke Peti Harta!'
+          : 'Benar! Gerbang terbuka — lanjut ke kanan →';
       _statusBannerColor = AppTheme.emerald;
+      _bannerTimer = 2.8;
 
       // Auto-spawn a Wonder Flower nearby when streak reaches 3!
       if (_streak == 3 && !_wonderMode) {
@@ -851,8 +865,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       HapticFeedback.heavyImpact();
       SoundService.instance.playWrong();
       _showHint = true;
-      _statusBanner = 'Hampir! Coba lihat petunjuknya lalu sundul blok lain ya.';
+      _statusBanner = 'Hampir! Lihat petunjuk lalu coba blok lain ya.';
       _statusBannerColor = AppTheme.coral;
+      _bannerTimer = 3.0;
       _popups.add(
         FloatingPopup(
           x: block.worldX,
@@ -869,6 +884,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _wonderTimer = 18.0;
     _coinsEarned += 5;
     HapticFeedback.mediumImpact();
+    SoundService.instance.playWonder();
     _spawnBurst(x, y, const [
       Color(0xFFFDE047),
       Color(0xFFEC4899),
@@ -884,8 +900,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         life: 1.5,
       ),
     );
-    _statusBanner = '✨ WONDER MODE AKTIF! Lompatan super tinggi & koin 2x!';
+    _statusBanner = '✨ WONDER MODE! Lompat tinggi & koin 2x!';
     _statusBannerColor = const Color(0xFF9333EA);
+    _bannerTimer = 2.6;
   }
 
   int _computeStars() {
@@ -1074,7 +1091,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                         ),
                       ),
 
-                    // Floating Sky-Cloud Visual Diagram Card for visual math questions!
+                    // Floating Sky-Cloud Visual Diagram Card (with big easy-to-tap X close button!)
                     if (_assetsReady &&
                         currentQ.visual.type != MathVisualType.none)
                       Positioned(
@@ -1082,15 +1099,15 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                         right: 12,
                         child: _showVisualCloud
                             ? ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 270),
+                                constraints: const BoxConstraints(maxWidth: 256),
                                 child: Container(
-                                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                                  padding: const EdgeInsets.fromLTRB(10, 8, 8, 10),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.94),
+                                    color: Colors.white.withValues(alpha: 0.96),
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
-                                      color: const Color(0xFFBAE6FD),
-                                      width: 2.5,
+                                      color: const Color(0xFF38BDF8),
+                                      width: 2.2,
                                     ),
                                     boxShadow: const [
                                       BoxShadow(
@@ -1103,40 +1120,49 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.cloud_rounded,
-                                            size: 16,
-                                            color: AppTheme.oceanMid,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          const Expanded(
-                                            child: Text(
-                                              'Gambar Soal',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w900,
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => setState(
+                                          () => _showVisualCloud = false,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.cloud_rounded,
+                                              size: 16,
+                                              color: AppTheme.oceanMid,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            const Expanded(
+                                              child: Text(
+                                                'Gambar Soal',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: AppTheme.inkDark,
+                                                ),
+                                              ),
+                                            ),
+                                            Container(
+                                              width: 30,
+                                              height: 30,
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFF1F5F9),
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: const Color(0xFFCBD5E1),
+                                                ),
+                                              ),
+                                              child: const Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
                                                 color: AppTheme.inkDark,
                                               ),
                                             ),
-                                          ),
-                                          GestureDetector(
-                                            onTap: () => setState(
-                                              () => _showVisualCloud = false,
-                                            ),
-                                            child: const Padding(
-                                              padding: EdgeInsets.all(2),
-                                              child: Icon(
-                                                Icons.keyboard_arrow_up_rounded,
-                                                size: 18,
-                                                color: AppTheme.inkMuted,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                      const SizedBox(height: 4),
+                                      const SizedBox(height: 6),
                                       MathVisualWidget(
                                         spec: currentQ.visual,
                                         accentColor: widget.topic.primaryColor,
@@ -1151,10 +1177,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
-                                    vertical: 7,
+                                    vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.94),
+                                    color: Colors.white.withValues(alpha: 0.95),
                                     borderRadius: BorderRadius.circular(18),
                                     border: Border.all(
                                       color: const Color(0xFF38BDF8),
@@ -1191,78 +1217,99 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                               ),
                       ),
 
-                    // Floating hint / feedback banner
+                    // Floating status & hint banner anchored on LEFT (never collides with top-right visual card!)
                     if (_statusBanner != null || _showHint)
                       Positioned(
                         top: 10,
-                        left: 14,
-                        right: 14,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_statusBanner != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _statusBannerColor.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(14),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Colors.black26,
-                                      blurRadius: 8,
-                                      offset: Offset(0, 3),
+                        left: 12,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: (MediaQuery.of(context).size.width * 0.52)
+                                .clamp(180.0, 320.0),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_statusBanner != null)
+                                GestureDetector(
+                                  onTap: () => setState(() {
+                                    _statusBanner = null;
+                                    _bannerTimer = 0;
+                                  }),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 7,
                                     ),
-                                  ],
-                                ),
-                                child: Text(
-                                  _statusBanner!,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            if (_showHint) ...[
-                              const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFFBEB)
-                                      .withValues(alpha: 0.96),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: AppTheme.amber),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.lightbulb_rounded,
-                                      color: AppTheme.amber,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        currentQ.hint,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.inkDark,
+                                    decoration: BoxDecoration(
+                                      color: _statusBannerColor
+                                          .withValues(alpha: 0.94),
+                                      borderRadius: BorderRadius.circular(14),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Colors.black26,
+                                          blurRadius: 8,
+                                          offset: Offset(0, 3),
                                         ),
+                                      ],
+                                    ),
+                                    child: Text(
+                                      _statusBanner!,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                              if (_showHint) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFBEB)
+                                        .withValues(alpha: 0.96),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: AppTheme.amber),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.lightbulb_rounded,
+                                        color: AppTheme.amber,
+                                        size: 16,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          currentQ.hint,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.inkDark,
+                                          ),
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: () =>
+                                            setState(() => _showHint = false),
+                                        child: const Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                          color: AppTheme.inkMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                   ],
@@ -1356,8 +1403,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
               IconButton(
                 tooltip: 'Papan Coret-Coret',
                 onPressed: () {
-                  _leftHeld = false;
-                  _rightHeld = false;
+                  _joystickAxis = 0;
                   _heldKeys.clear();
                   SoundService.instance.playTap();
                   MathScratchpadSheet.show(
@@ -1370,6 +1416,31 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                 icon: Icon(
                   Icons.draw_rounded,
                   color: _wonderMode ? const Color(0xFFFDE047) : AppTheme.oceanMid,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              // BGM / SFX quick mute toggle
+              IconButton(
+                tooltip: SoundService.instance.enabled
+                    ? 'Matikan Musik & Suara'
+                    : 'Nyalakan Musik & Suara',
+                onPressed: () {
+                  final next = !SoundService.instance.enabled;
+                  SoundService.instance.enabled = next;
+                  widget.appState.updateSettings(
+                    widget.appState.settings.copyWith(soundEnabled: next),
+                  );
+                  if (next) {
+                    SoundService.instance.startBgm(forceRestart: true);
+                    SoundService.instance.playTap();
+                  }
+                  setState(() {});
+                },
+                icon: Icon(
+                  SoundService.instance.enabled
+                      ? Icons.music_note_rounded
+                      : Icons.music_off_rounded,
+                  color: _wonderMode ? Colors.white : AppTheme.oceanMid,
                 ),
                 visualDensity: VisualDensity.compact,
               ),
@@ -1426,18 +1497,11 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       color: _wonderMode ? const Color(0xFF1E1B4B) : const Color(0xFF78350F),
       child: Row(
         children: [
-          _HoldButton(
-            icon: Icons.arrow_back_rounded,
-            label: 'KIRI',
-            color: const Color(0xFF38BDF8),
-            onChanged: (down) => _leftHeld = down,
-          ),
-          const SizedBox(width: 12),
-          _HoldButton(
-            icon: Icons.arrow_forward_rounded,
-            label: 'KANAN',
-            color: const Color(0xFF38BDF8),
-            onChanged: (down) => _rightHeld = down,
+          _SimpleJoystick(
+            accentColor: _wonderMode
+                ? const Color(0xFFC084FC)
+                : const Color(0xFF38BDF8),
+            onAxisChanged: (axis) => _joystickAxis = axis,
           ),
           const Spacer(),
           if (_wonderMode)
@@ -1462,14 +1526,14 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
             onTapUp: (_) => _releaseJump(),
             onTapCancel: _releaseJump,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: _wonderMode
                       ? const [Color(0xFFEC4899), Color(0xFFA855F7)]
                       : const [Color(0xFFF59E0B), Color(0xFFEA580C)],
                 ),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(24),
                 boxShadow: const [
                   BoxShadow(
                     color: Colors.black38,
@@ -1478,8 +1542,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                   ),
                 ],
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.7),
-                  width: 2,
+                  color: Colors.white.withValues(alpha: 0.75),
+                  width: 2.2,
                 ),
               ),
               child: const Row(
@@ -1623,66 +1687,124 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   }
 }
 
-class _HoldButton extends StatefulWidget {
-  const _HoldButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onChanged,
+/// Simple, tactile horizontal virtual joystick for kid-friendly touch & mouse play.
+class _SimpleJoystick extends StatefulWidget {
+  const _SimpleJoystick({
+    required this.accentColor,
+    required this.onAxisChanged,
   });
 
-  final IconData icon;
-  final String label;
-  final Color color;
-  final ValueChanged<bool> onChanged;
+  final Color accentColor;
+  final ValueChanged<double> onAxisChanged;
 
   @override
-  State<_HoldButton> createState() => _HoldButtonState();
+  State<_SimpleJoystick> createState() => _SimpleJoystickState();
 }
 
-class _HoldButtonState extends State<_HoldButton> {
-  bool _pressed = false;
+class _SimpleJoystickState extends State<_SimpleJoystick> {
+  static const double _trackWidth = 148.0;
+  static const double _trackHeight = 56.0;
+  static const double _knobSize = 46.0;
+  static const double _maxOffset = (_trackWidth - _knobSize) / 2 - 4;
 
-  void _setPressed(bool v) {
-    if (_pressed == v) return;
-    setState(() => _pressed = v);
-    widget.onChanged(v);
+  double _axis = 0.0;
+
+  void _updateFromLocalX(double localX) {
+    final center = _trackWidth / 2;
+    final raw = ((localX - center) / _maxOffset).clamp(-1.0, 1.0);
+    final next = raw.abs() < 0.12 ? 0.0 : raw;
+    if (next != _axis) {
+      setState(() => _axis = next);
+      widget.onAxisChanged(next);
+    }
+  }
+
+  void _reset() {
+    if (_axis != 0.0) {
+      setState(() => _axis = 0.0);
+      widget.onAxisChanged(0.0);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTapDown: (_) => _setPressed(true),
-      onTapUp: (_) => _setPressed(false),
-      onTapCancel: () => _setPressed(false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.93 : 1.0,
-        duration: const Duration(milliseconds: 70),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          decoration: BoxDecoration(
-            color: _pressed ? widget.color : widget.color.withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 2),
-            boxShadow: const [
-              BoxShadow(color: Colors.black26, blurRadius: 5, offset: Offset(0, 3)),
-            ],
+      behavior: HitTestBehavior.opaque,
+      onPanStart: (d) => _updateFromLocalX(d.localPosition.dx),
+      onPanUpdate: (d) => _updateFromLocalX(d.localPosition.dx),
+      onPanEnd: (_) => _reset(),
+      onPanCancel: _reset,
+      onTapDown: (d) => _updateFromLocalX(d.localPosition.dx),
+      onTapUp: (_) => _reset(),
+      onTapCancel: _reset,
+      child: Container(
+        width: _trackWidth,
+        height: _trackHeight,
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.28),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.45),
+            width: 2,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(widget.icon, color: Colors.white, size: 22),
-              const SizedBox(width: 4),
-              Text(
-                widget.label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Subtle left & right directional chevrons inside track
+            Positioned(
+              left: 12,
+              child: Icon(
+                Icons.chevron_left_rounded,
+                color: _axis < -0.15
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.45),
+                size: 26,
+              ),
+            ),
+            Positioned(
+              right: 12,
+              child: Icon(
+                Icons.chevron_right_rounded,
+                color: _axis > 0.15
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.45),
+                size: 26,
+              ),
+            ),
+            // Movable thumb knob
+            Transform.translate(
+              offset: Offset(_axis * _maxOffset, 0),
+              child: Container(
+                width: _knobSize,
+                height: _knobSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white,
+                      widget.accentColor,
+                    ],
+                  ),
+                  border: Border.all(color: Colors.white, width: 2.5),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black38,
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.drag_indicator_rounded,
+                  color: Color(0xFF0F172A),
+                  size: 20,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -434,13 +434,13 @@ class WonderWorldPainter extends CustomPainter {
       _drawMidgroundHills(canvas, size, groundScreenY);
     }
 
-    // 4b. Background palette-matched pixel-art island trees
-    _drawSceneryProps(canvas, size, groundScreenY);
-
     // 5. Extruded 2.5D Ground Platform (PixelLab tilemap)
     _drawExtrudedGround(canvas, size, groundScreenY);
 
-    // 5a. Dedicated Answer Arena floor carpet & signpost marker
+    // 5a. Background pixel-art island trees (drawn ON top of grass turf so roots blend right in!)
+    _drawSceneryProps(canvas, size, groundScreenY);
+
+    // 5b. Dedicated Answer Arena signpost marker
     _drawAnswerArenaMarkers(canvas, size, groundScreenY);
 
     // 5b. Dynamic 2.5D Floating Platforms, Bounce Pads & Sky Boost Rings
@@ -692,10 +692,14 @@ class WonderWorldPainter extends CustomPainter {
       if (sx < -120 || sx > size.width + 120) continue;
       final drawH = 104.0 * prop.scale;
       if (grassTreeImg != null) {
-        // Plant trunk deeply flush into grass (bottom at groundY + 7)
+        // Soft grass-contact shadow + trunk seated solidly inside the green turf (groundY + 12)
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(sx, groundY + 6), width: 48 * prop.scale, height: 10),
+          Paint()..color = const Color(0xFF14532D).withValues(alpha: 0.32),
+        );
         final dst = Rect.fromLTWH(
           sx - drawH / 2,
-          groundY + 7 - drawH,
+          groundY + 12 - drawH,
           drawH,
           drawH,
         );
@@ -716,7 +720,7 @@ class WonderWorldPainter extends CustomPainter {
         _drawPropSprite(
           canvas,
           index: prop.propIndex,
-          center: Offset(sx, groundY + 4 - drawH * 0.5),
+          center: Offset(sx, groundY + 8 - drawH * 0.5),
           drawSize: drawH,
           scaleX: 1.0,
           scaleY: 1.0,
@@ -1153,15 +1157,23 @@ class WonderWorldPainter extends CustomPainter {
         final rumbleX =
             (progress > 0.0 && progress < 0.85) ? sin(time * 55) * 3.0 : 0.0;
 
-        // Clip right at groundY + 4 so the obelisk genuinely sinks INTO the grass!
+        // Clip right at groundY + 12 so the obelisk sits deeply IN the grass and sinks cleanly into earth!
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(screenX, groundY + 8),
+            width: 58 * (1.0 - eased),
+            height: 11 * (1.0 - eased),
+          ),
+          Paint()..color = const Color(0xFF14532D).withValues(alpha: 0.35),
+        );
         canvas.save();
-        canvas.clipRect(Rect.fromLTWH(screenX - drawW, 0, drawW * 2, groundY + 4));
+        canvas.clipRect(Rect.fromLTWH(screenX - drawW, 0, drawW * 2, groundY + 12));
         canvas.drawImageRect(
           gateArchImg!,
           src,
           Rect.fromLTWH(
             screenX + rumbleX - drawW / 2,
-            groundY + 7 - drawH + sinkY,
+            groundY + 14 - drawH + sinkY,
             drawW,
             drawH,
           ),

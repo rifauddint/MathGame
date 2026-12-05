@@ -164,6 +164,20 @@ void main() {
       final level = WonderLevelBuilder.build(questions, stageNumber: stage);
       seenBiomes.add(level.biome.name);
 
+      // Safe spawn runway: no bounce pad, slime, or boost ring within 100 px of hero spawn (x=90)
+      for (final pad in level.bouncePads) {
+        expect(
+          (pad.worldX - WonderPhysicsConfig.heroSpawnX).abs(),
+          greaterThanOrEqualTo(100.0),
+          reason: 'Stage $stage has bounce pad too close to hero spawn!',
+        );
+      }
+      for (final s in level.slimes) {
+        expect(s.minX, greaterThanOrEqualTo(WonderPhysicsConfig.heroSpawnX + 100.0));
+      }
+      // Generous parkour distance before each Answer Arena
+      expect(WonderPhysicsConfig.answerArenaOffsetX, greaterThanOrEqualTo(800.0));
+
       // Every stage must include crumbling clouds and sky boost rings across its 5 zones
       expect(
         level.platforms.any((p) => p.moveType == PlatformMoveType.crumblingCloud),

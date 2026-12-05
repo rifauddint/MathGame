@@ -4,8 +4,10 @@ import '../widgets/wonder_world_painter.dart';
 /// Shared physics constants tuned via `.agents/skills/platformer/SKILL.md`.
 /// Units are world pixels and seconds.
 class WonderPhysicsConfig {
-  static const double zoneWidth = 1080.0;
-  static const double moveSpeed = 275.0;
+  /// Generous 1480 px zone width so kids enjoy a rich ~840 px parkour adventure
+  /// between every math question!
+  static const double zoneWidth = 1480.0;
+  static const double moveSpeed = 285.0;
   static const double riseGravity = 1320.0;
   static const double fallGravity = 2050.0; // 1.55x rise for crisp non-floaty fall
   static const double apexGravityFactor = 0.65;
@@ -25,7 +27,11 @@ class WonderPhysicsConfig {
   static const double blockHeightAboveSurface = 142.0;
 
   /// Horizontal offset inside each zone where the dedicated Answer Arena starts.
-  static const double answerArenaOffsetX = 480.0;
+  /// Leaves ~840 px of pure platforming parkour before each question!
+  static const double answerArenaOffsetX = 880.0;
+
+  /// Hero spawn X in Zone 0 (always kept clear of bounce pads/hazards!).
+  static const double heroSpawnX = 90.0;
 
   /// Theoretical normal jump apex: v0^2 / (2 * riseGravity) ≈ 155.15 px.
   static double get theoreticalJumpApex =>
@@ -64,14 +70,13 @@ class WonderLevelData {
 
 /// Builds mathematically verified, non-monotonous Mario-Wonder-style levels.
 ///
-/// Each level (`stageNumber` 1..5) gets its own **Biome Theme** and rotates
-/// across **5 distinct Parkour Archetypes** + **3 Answer Arena Formations**:
-/// 1. **Platforming Parkour Area** (`zoneStart + 60` .. `zoneStart + 440`):
-///    Terraced steps, horizontal moving sky-bridges, vertical crystal lifts,
-///    crumbling clouds, twin bounce pads, sky boost rings, coins & slimes.
-/// 2. **Dedicated Answer Arena** (`zoneStart + 480` .. `zoneStart + 970`):
-///    Clean, distraction-free question stage — zero moving hazards, zero slimes,
-///    zero bounce pads or boost rings colliding with answer blocks.
+/// Each zone (1480 px) is cleanly split into TWO non-overlapping sections:
+/// 1. **Extended Platforming Parkour Area** (`zoneStart + 190` .. `zoneStart + 820`):
+///    Safe 180 px entry runway (never spawns hero on a bounce pad!), followed by
+///    a rich ~630 px platforming sequence across 5 distinct archetypes.
+/// 2. **Dedicated Answer Arena** (`zoneStart + 880` .. `zoneStart + 1405`):
+///    Clean, distraction-free question stage with 3 varied non-monotonous
+///    formations — zero moving hazards, zero slimes, zero bounce pads/boost rings.
 class WonderLevelBuilder {
   static WonderLevelData build(
     List<MathQuestion> questions, {
@@ -95,168 +100,184 @@ class WonderLevelBuilder {
     for (int z = 0; z < questions.length; z++) {
       final q = questions[z];
       final zoneStart = z * zW;
-      // Rotate across 5 distinct parkour archetypes shifted by stageNumber!
       final parkourType = (z + stageNumber - 1) % 5;
       final arenaPattern = (z + stageNumber - 1) % 3;
 
-      // Place lush background trees ONLY in open breathing room (never overlapping gates or signposts!)
-      // Gate is at prevZone + 1005, signpost is at zoneStart + 474, bounce pads at ~100..115.
-      sceneryProps.add(
+      // Lush background trees in open breathing room (never overlapping gates or signposts)
+      sceneryProps.addAll([
         WonderSceneryProp(
-          worldX: zoneStart + 215,
+          worldX: zoneStart + 150,
           propIndex: WonderPropIndex.islandTree,
-          scale: 1.15 + (z % 2) * 0.14,
+          scale: 1.12 + (z % 2) * 0.14,
         ),
-      );
-      if (z % 2 == 0) {
-        sceneryProps.add(
-          WonderSceneryProp(
-            worldX: zoneStart + 695, // Centered calmly behind the Answer Arena
-            propIndex: WonderPropIndex.islandTree,
-            scale: 1.05,
-          ),
-        );
-      }
+        WonderSceneryProp(
+          worldX: zoneStart + 690,
+          propIndex: WonderPropIndex.islandTree,
+          scale: 1.04,
+        ),
+      ]);
 
       // =======================================================================
-      // SECTION A: PLATFORMING PARKOUR AREA (zoneStart + 60 .. zoneStart + 440)
-      // 5 distinct, fun, non-monotonous archetypes!
+      // SECTION A: EXTENDED PARKOUR ADVENTURE (zoneStart + 210 .. zoneStart + 820)
+      // Safe entry runway (0..190) ensures hero NEVER spawns on a bounce pad!
       // =======================================================================
       if (parkourType == 0) {
-        // Archetype 0: Tangga Trampolin (Bounce Pad + Terraced Steps)
+        // Archetype 0: Tangga Trampolin & Lembah Slime
+        bouncePads.add(WonderBouncePad(worldX: zoneStart + 225));
         platforms.addAll([
-          WonderPlatform(baseX: zoneStart + 185, baseY: 64, width: 112),
-          WonderPlatform(baseX: zoneStart + 345, baseY: 104, width: 118),
+          WonderPlatform(baseX: zoneStart + 340, baseY: 72, width: 120),
+          WonderPlatform(baseX: zoneStart + 510, baseY: 112, width: 124),
+          WonderPlatform(baseX: zoneStart + 690, baseY: 76, width: 120),
         ]);
-        bouncePads.add(WonderBouncePad(worldX: zoneStart + 95));
         coins.addAll([
-          WonderCoin(worldX: zoneStart + 185, worldY: 114),
-          WonderCoin(worldX: zoneStart + 345, worldY: 154),
-          WonderCoin(worldX: zoneStart + 405, worldY: 132),
+          WonderCoin(worldX: zoneStart + 280, worldY: 145),
+          WonderCoin(worldX: zoneStart + 340, worldY: 124),
+          WonderCoin(worldX: zoneStart + 510, worldY: 164),
+          WonderCoin(worldX: zoneStart + 690, worldY: 128),
         ]);
-      } else if (parkourType == 1) {
-        // Archetype 1: Jembatan Langit & Wonder Flower
-        platforms.add(
-          WonderPlatform(
-            baseX: zoneStart + 255,
-            baseY: 74,
-            width: 132,
-            moveType: PlatformMoveType.horizontal,
-            moveRange: 68,
-            moveSpeed: 1.5,
-            phase: z * 0.7,
-          ),
-        );
-        bouncePads.add(WonderBouncePad(worldX: zoneStart + 115));
-        coins.addAll([
-          WonderCoin(worldX: zoneStart + 205, worldY: 134),
-          WonderCoin(worldX: zoneStart + 255, worldY: 152),
-          WonderCoin(worldX: zoneStart + 305, worldY: 134),
-        ]);
-        flowers.add(WonderFlowerItem(worldX: zoneStart + 115, worldY: 220));
         slimes.add(
           WonderSlime(
-            minX: zoneStart + 175,
-            maxX: zoneStart + 375,
-            worldX: zoneStart + 275,
+            minX: zoneStart + 410,
+            maxX: zoneStart + 640,
+            worldX: zoneStart + 520,
             speed: 62,
           ),
         );
-      } else if (parkourType == 2) {
-        // Archetype 2: Lift Kristal & Cincin Turbo Udara (Elevator -> Boost Ring!)
+      } else if (parkourType == 1) {
+        // Archetype 1: Jembatan Langit Geser & Wonder Flower
+        bouncePads.add(WonderBouncePad(worldX: zoneStart + 220));
         platforms.addAll([
           WonderPlatform(
-            baseX: zoneStart + 150,
+            baseX: zoneStart + 405,
+            baseY: 76,
+            width: 136,
+            moveType: PlatformMoveType.horizontal,
+            moveRange: 80,
+            moveSpeed: 1.5,
+            phase: z * 0.7,
+          ),
+          WonderPlatform(baseX: zoneStart + 655, baseY: 96, width: 128),
+        ]);
+        coins.addAll([
+          WonderCoin(worldX: zoneStart + 355, worldY: 136),
+          WonderCoin(worldX: zoneStart + 405, worldY: 152),
+          WonderCoin(worldX: zoneStart + 455, worldY: 136),
+          WonderCoin(worldX: zoneStart + 655, worldY: 148),
+        ]);
+        flowers.add(WonderFlowerItem(worldX: zoneStart + 220, worldY: 222));
+        slimes.add(
+          WonderSlime(
+            minX: zoneStart + 320,
+            maxX: zoneStart + 580,
+            worldX: zoneStart + 450,
+            speed: 64,
+          ),
+        );
+      } else if (parkourType == 2) {
+        // Archetype 2: Lift Kristal -> Cincin Turbo Udara -> Puncak Koin
+        platforms.addAll([
+          WonderPlatform(
+            baseX: zoneStart + 250,
             baseY: 72,
-            width: 106,
+            width: 112,
             moveType: PlatformMoveType.vertical,
             moveRange: 28,
             moveSpeed: 1.8,
             phase: z * 0.6,
           ),
-          WonderPlatform(baseX: zoneStart + 355, baseY: 102, width: 120),
+          WonderPlatform(baseX: zoneStart + 505, baseY: 104, width: 128),
+          WonderPlatform(baseX: zoneStart + 700, baseY: 70, width: 116),
         ]);
         boostRings.add(
-          WonderBoostRing(worldX: zoneStart + 245, worldY: 145),
+          WonderBoostRing(worldX: zoneStart + 380, worldY: 148),
         );
         coins.addAll([
-          WonderCoin(worldX: zoneStart + 325, worldY: 156),
-          WonderCoin(worldX: zoneStart + 365, worldY: 168),
-          WonderCoin(worldX: zoneStart + 400, worldY: 150),
+          WonderCoin(worldX: zoneStart + 465, worldY: 162),
+          WonderCoin(worldX: zoneStart + 505, worldY: 174),
+          WonderCoin(worldX: zoneStart + 545, worldY: 162),
+          WonderCoin(worldX: zoneStart + 700, worldY: 122),
         ]);
         slimes.add(
           WonderSlime(
-            minX: zoneStart + 225,
-            maxX: zoneStart + 410,
-            worldX: zoneStart + 315,
-            speed: 66,
+            minX: zoneStart + 390,
+            maxX: zoneStart + 630,
+            worldX: zoneStart + 510,
+            speed: 68,
           ),
         );
       } else if (parkourType == 3) {
-        // Archetype 3: Lompatan Awan Rapuh (3 sequential Crumbling Cloud Platforms!)
+        // Archetype 3: Lintasan Awan Rapuh (4 sequential Crumbling Clouds!)
         platforms.addAll([
           WonderPlatform(
-            baseX: zoneStart + 135,
+            baseX: zoneStart + 240,
             baseY: 62,
-            width: 92,
+            width: 96,
             moveType: PlatformMoveType.crumblingCloud,
           ),
           WonderPlatform(
-            baseX: zoneStart + 255,
+            baseX: zoneStart + 380,
             baseY: 96,
-            width: 92,
+            width: 96,
             moveType: PlatformMoveType.crumblingCloud,
           ),
           WonderPlatform(
-            baseX: zoneStart + 375,
+            baseX: zoneStart + 525,
+            baseY: 108,
+            width: 96,
+            moveType: PlatformMoveType.crumblingCloud,
+          ),
+          WonderPlatform(
+            baseX: zoneStart + 670,
             baseY: 74,
-            width: 92,
+            width: 96,
             moveType: PlatformMoveType.crumblingCloud,
           ),
         ]);
         coins.addAll([
-          WonderCoin(worldX: zoneStart + 135, worldY: 112),
-          WonderCoin(worldX: zoneStart + 255, worldY: 148),
-          WonderCoin(worldX: zoneStart + 375, worldY: 124),
+          WonderCoin(worldX: zoneStart + 240, worldY: 112),
+          WonderCoin(worldX: zoneStart + 380, worldY: 148),
+          WonderCoin(worldX: zoneStart + 525, worldY: 160),
+          WonderCoin(worldX: zoneStart + 670, worldY: 126),
         ]);
         slimes.add(
           WonderSlime(
-            minX: zoneStart + 165,
-            maxX: zoneStart + 385,
-            worldX: zoneStart + 270,
+            minX: zoneStart + 290,
+            maxX: zoneStart + 630,
+            worldX: zoneStart + 460,
             speed: 70,
           ),
         );
       } else {
-        // Archetype 4: Taman Trampolin Ganda & Cincin Turbo (Twin Bounce Pads + Boost Ring!)
+        // Archetype 4: Taman Trampolin Ganda & Cincin Turbo + Wonder Flower
         bouncePads.addAll([
-          WonderBouncePad(worldX: zoneStart + 105),
-          WonderBouncePad(worldX: zoneStart + 335),
+          WonderBouncePad(worldX: zoneStart + 225),
+          WonderBouncePad(worldX: zoneStart + 575),
         ]);
         platforms.add(
           WonderPlatform(
-            baseX: zoneStart + 220,
+            baseX: zoneStart + 400,
             baseY: 96,
-            width: 116,
+            width: 124,
             moveType: PlatformMoveType.horizontal,
-            moveRange: 44,
+            moveRange: 54,
             moveSpeed: 1.65,
             phase: z * 0.5,
           ),
         );
         boostRings.add(
-          WonderBoostRing(worldX: zoneStart + 385, worldY: 175),
+          WonderBoostRing(worldX: zoneStart + 680, worldY: 172),
         );
         coins.addAll([
-          WonderCoin(worldX: zoneStart + 165, worldY: 165),
-          WonderCoin(worldX: zoneStart + 220, worldY: 152),
-          WonderCoin(worldX: zoneStart + 335, worldY: 168),
+          WonderCoin(worldX: zoneStart + 310, worldY: 165),
+          WonderCoin(worldX: zoneStart + 400, worldY: 152),
+          WonderCoin(worldX: zoneStart + 575, worldY: 168),
+          WonderCoin(worldX: zoneStart + 740, worldY: 150),
         ]);
-        flowers.add(WonderFlowerItem(worldX: zoneStart + 220, worldY: 215));
+        flowers.add(WonderFlowerItem(worldX: zoneStart + 400, worldY: 215));
       }
 
       // =======================================================================
-      // SECTION B: DEDICATED ANSWER ARENA (zoneStart + 480 .. zoneStart + 970)
+      // SECTION B: DEDICATED ANSWER ARENA (zoneStart + 880 .. zoneStart + 1405)
       // Clean, zero moving hazards, varied non-monotonous formations!
       // =======================================================================
       final arenaX = zoneStart + WonderPhysicsConfig.answerArenaOffsetX;
@@ -271,15 +292,13 @@ class WonderLevelBuilder {
 
       late final List<double> blockYs;
       if (arenaPattern == 0) {
-        // Formation 0: Classic Gentle Arch on clean flat ground
         blockYs = [
-          hBlock, // 142
-          hBlock + 14, // 156
-          hBlock + 14, // 156
-          hBlock, // 142
+          hBlock,
+          hBlock + 14,
+          hBlock + 14,
+          hBlock,
         ];
       } else if (arenaPattern == 1) {
-        // Formation 1: Twin Podium Stage (wide static center podium for middle 2 blocks)
         platforms.add(
           WonderPlatform(
             baseX: arenaX + 255,
@@ -288,22 +307,21 @@ class WonderLevelBuilder {
           ),
         );
         blockYs = [
-          hBlock, // 142 from ground
-          54 + hBlock, // 196 from static podium
-          54 + hBlock, // 196 from static podium
-          hBlock, // 142 from ground
+          hBlock,
+          54 + hBlock,
+          54 + hBlock,
+          hBlock,
         ];
       } else {
-        // Formation 2: Split Terraces (two cozy static mini-stages on outer blocks)
         platforms.addAll([
           WonderPlatform(baseX: arenaX + 75, baseY: 50, width: 108),
           WonderPlatform(baseX: arenaX + 435, baseY: 50, width: 108),
         ]);
         blockYs = [
-          50 + hBlock, // 192 from left mini-stage
-          hBlock, // 142 from ground
-          hBlock, // 142 from ground
-          50 + hBlock, // 192 from right mini-stage
+          50 + hBlock,
+          hBlock,
+          hBlock,
+          50 + hBlock,
         ];
       }
 
@@ -326,16 +344,16 @@ class WonderLevelBuilder {
 
     // Celebratory final sprint after last gate -> Golden Treasure Chest!
     final lastGate = gatePositions.last;
-    final goalX = lastGate + 240;
-    bouncePads.add(WonderBouncePad(worldX: lastGate + 58));
+    final goalX = lastGate + 260;
+    bouncePads.add(WonderBouncePad(worldX: lastGate + 75));
     coins.addAll([
-      WonderCoin(worldX: lastGate + 98, worldY: 142),
-      WonderCoin(worldX: lastGate + 138, worldY: 168),
-      WonderCoin(worldX: lastGate + 178, worldY: 142),
+      WonderCoin(worldX: lastGate + 115, worldY: 142),
+      WonderCoin(worldX: lastGate + 155, worldY: 168),
+      WonderCoin(worldX: lastGate + 195, worldY: 142),
     ]);
     sceneryProps.add(
       WonderSceneryProp(
-        worldX: goalX + 68,
+        worldX: goalX + 74,
         propIndex: WonderPropIndex.islandTree,
         scale: 1.25,
       ),

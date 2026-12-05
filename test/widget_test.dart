@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:math_island/data/curriculum_registry.dart';
 import 'package:math_island/data/question_generator.dart';
 import 'package:math_island/main.dart';
@@ -120,8 +121,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('KIRI'), findsOneWidget);
-    expect(find.text('KANAN'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_left_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
     expect(find.text('LOMPAT'), findsOneWidget);
   });
 
