@@ -325,6 +325,10 @@ class WonderWorldPainter extends CustomPainter {
     required this.groundTileset,
     required this.skyPlatformTileset,
     required this.propsSheet,
+    required this.skyBg,
+    required this.gateArchImg,
+    required this.grassTreeImg,
+    required this.cloudPlatformImg,
     required this.biome,
     required this.characterIndex,
     required this.heroAnimState,
@@ -356,6 +360,7 @@ class WonderWorldPainter extends CustomPainter {
     required this.gatePositions,
     required this.arenaStartXs,
     required this.openedGates,
+    required this.activeZoneIndex,
     required this.goalX,
     required this.goalReached,
     this.shakeOffset = Offset.zero,
@@ -367,6 +372,10 @@ class WonderWorldPainter extends CustomPainter {
   final ui.Image? groundTileset;
   final ui.Image? skyPlatformTileset;
   final ui.Image? propsSheet;
+  final ui.Image? skyBg;
+  final ui.Image? gateArchImg;
+  final ui.Image? grassTreeImg;
+  final ui.Image? cloudPlatformImg;
   final WonderBiomeTheme biome;
   final int characterIndex;
   final HeroAnimState heroAnimState;
@@ -398,6 +407,7 @@ class WonderWorldPainter extends CustomPainter {
   final List<double> gatePositions;
   final List<double> arenaStartXs;
   final Set<int> openedGates;
+  final int activeZoneIndex;
   final double goalX;
   final bool goalReached;
   final Offset shakeOffset;
@@ -411,19 +421,17 @@ class WonderWorldPainter extends CustomPainter {
       canvas.translate(shakeOffset.dx, shakeOffset.dy);
     }
 
-    // 1. Sky gradient (biome-themed, shifting into Wonder Aurora during Wonder Mode)
-    _drawSky(canvas, size);
+    // 1-4. Cohesive Pixel-Art Sky, Clouds & Distant Mountains Backdrop
+    if (skyBg != null) {
+      _drawPixelSkyBackdrop(canvas, size, groundScreenY);
+    } else {
+      _drawSky(canvas, size);
+      _drawCloudsAndStars(canvas, size, groundScreenY);
+      _drawDistantIslands(canvas, size, groundScreenY);
+      _drawMidgroundHills(canvas, size, groundScreenY);
+    }
 
-    // 2. Parallax Layer 1: Clouds & stars
-    _drawCloudsAndStars(canvas, size, groundScreenY);
-
-    // 3. Parallax Layer 2: Distant floating pastel 2.5D islands & mountains
-    _drawDistantIslands(canvas, size, groundScreenY);
-
-    // 4. Parallax Layer 3: Midground Mario-Wonder rounded hills & bushes
-    _drawMidgroundHills(canvas, size, groundScreenY);
-
-    // 4b. Background pixel-art island trees
+    // 4b. Background palette-matched pixel-art island trees
     _drawSceneryProps(canvas, size, groundScreenY);
 
     // 5. Extruded 2.5D Ground Platform (PixelLab tilemap)
@@ -462,6 +470,63 @@ class WonderWorldPainter extends CustomPainter {
     _drawParticlesAndPopups(canvas, size, groundScreenY);
 
     canvas.restore();
+  }
+
+  void _drawPixelSkyBackdrop(Canvas canvas, Size size, double groundY) {
+    final bg = skyBg!;
+    // Crop bottom 18px ground strip from 320x180 backdrop -> clean 320x162 sky + mountains!
+    const src = Rect.fromLTWH(0, 0, 320, 162);
+    final bgH = groundY + 6.0;
+    final bgW = bgH * (320.0 / 162.0);
+    final scrollX = cameraX * 0.16;
+    final firstTile = (scrollX / bgW).floor() - 1;
+    final count = (size.width / bgW).ceil() + 3;
+
+    final paint = Paint()..filterQuality = FilterQuality.none;
+    if (wonderMode) {
+      paint.colorFilter = const ColorFilter.mode(
+        Color(0x66A855F7),
+        BlendMode.srcATop,
+      );
+    } else if (biome.name == 'Senja Emas') {
+      paint.colorFilter = const ColorFilter.mode(
+        Color(0x55EA580C),
+        BlendMode.srcATop,
+      );
+    } else if (biome.name == 'Langit Awan') {
+      paint.colorFilter = const ColorFilter.mode(
+        Color(0x386366F1),
+        BlendMode.srcATop,
+      );
+    } else if (biome.name == 'Malam Berbintang') {
+      paint.colorFilter = const ColorFilter.mode(
+        Color(0x881E1B4B),
+        BlendMode.srcATop,
+      );
+    }
+
+    for (int k = 0; k < count; k++) {
+      final idx = firstTile + k;
+      final x = idx * bgW - scrollX;
+      canvas.drawImageRect(
+        bg,
+        src,
+        Rect.fromLTWH(x, 0, bgW + 1.0, bgH),
+        paint,
+      );
+    }
+
+    // Add twinkling pixel stars during Wonder Mode or Starry Night biome
+    if (wonderMode || biome.showStars) {
+      final starPaint = Paint()..color = Colors.white.withValues(alpha: 0.9);
+      for (int i = 0; i < 24; i++) {
+        final sx =
+            ((i * 137.0 - cameraX * 0.1 + time * 12) % (size.width + 40)) - 20;
+        final sy = 18.0 + (i * 47 % max(40, (groundY * 0.45).toInt()));
+        final s = 2.0 + sin(time * 4.5 + i).abs() * 2.0;
+        canvas.drawRect(Rect.fromCenter(center: Offset(sx, sy), width: s, height: s), starPaint);
+      }
+    }
   }
 
   void _drawSky(Canvas canvas, Size size) {
@@ -619,19 +684,40 @@ class WonderWorldPainter extends CustomPainter {
   }
 
   void _drawSceneryProps(Canvas canvas, Size size, double groundY) {
-    if (propsSheet == null) return;
     for (final prop in sceneryProps) {
       final sx = prop.worldX - cameraX;
-      if (sx < -100 || sx > size.width + 100) continue;
-      final drawH = 92.0 * prop.scale;
-      _drawPropSprite(
-        canvas,
-        index: prop.propIndex,
-        center: Offset(sx, groundY - drawH * 0.44),
-        drawSize: drawH,
-        scaleX: 1.0,
-        scaleY: 1.0,
-      );
+      if (sx < -120 || sx > size.width + 120) continue;
+      final drawH = 104.0 * prop.scale;
+      if (grassTreeImg != null) {
+        // Plant trunk flush into grass with soft atmospheric depth tint so gameplay pops in front
+        final dst = Rect.fromCenter(
+          center: Offset(sx, groundY - drawH * 0.43),
+          width: drawH,
+          height: drawH,
+        );
+        canvas.drawImageRect(
+          grassTreeImg!,
+          Rect.fromLTWH(
+            0,
+            0,
+            grassTreeImg!.width.toDouble(),
+            grassTreeImg!.height.toDouble(),
+          ),
+          dst,
+          Paint()
+            ..filterQuality = FilterQuality.none
+            ..color = Colors.white.withValues(alpha: 0.92),
+        );
+      } else if (propsSheet != null) {
+        _drawPropSprite(
+          canvas,
+          index: prop.propIndex,
+          center: Offset(sx, groundY - drawH * 0.44),
+          drawSize: drawH,
+          scaleX: 1.0,
+          scaleY: 1.0,
+        );
+      }
     }
   }
 
@@ -782,29 +868,48 @@ class WonderWorldPainter extends CustomPainter {
         Paint()..color = Colors.black.withValues(alpha: 0.14),
       );
 
-      // Fluffy Crumbling Cloud Platform visual!
+      // Fluffy Pixel-Art Crumbling Cloud Platform (brightened & sized to match walkable width!)
       if (p.moveType == PlatformMoveType.crumblingCloud) {
         final cloudAlpha = p.crumbling ? (0.55 + 0.45 * sin(time * 36).abs()) : 1.0;
+        if (cloudPlatformImg != null) {
+          final paint = Paint()
+            ..filterQuality = FilterQuality.none
+            ..color = Colors.white.withValues(alpha: cloudAlpha)
+            ..colorFilter = ColorFilter.mode(
+              p.crumbling
+                  ? const Color(0x88FEF08A)
+                  : const Color(0xCCFFFFFF),
+              BlendMode.srcATop,
+            );
+          final dst = Rect.fromCenter(
+            center: Offset(sx + wobbleX, topY + 10),
+            width: p.width + 44,
+            height: 60,
+          );
+          canvas.drawImageRect(
+            cloudPlatformImg!,
+            Rect.fromLTWH(
+              0,
+              0,
+              cloudPlatformImg!.width.toDouble(),
+              cloudPlatformImg!.height.toDouble(),
+            ),
+            dst,
+            paint,
+          );
+          continue;
+        }
         final basePaint = Paint()
           ..color = const Color(0xFFCBD5E1).withValues(alpha: 0.85 * cloudAlpha);
         final topPaint = Paint()
           ..color = (p.crumbling ? const Color(0xFFFEF08A) : Colors.white)
               .withValues(alpha: cloudAlpha);
-        final outlinePaint = Paint()
-          ..color = const Color(0xFF64748B).withValues(alpha: 0.65 * cloudAlpha)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0;
-
         final puffRect = RRect.fromRectAndRadius(
           Rect.fromLTWH(left, topY + 2, p.width, p.height),
           const Radius.circular(14),
         );
         canvas.drawRRect(puffRect.shift(const Offset(0, 4)), basePaint);
         canvas.drawRRect(puffRect, topPaint);
-        canvas.drawCircle(Offset(left + 20, topY + 6), 13, topPaint);
-        canvas.drawCircle(Offset(sx + wobbleX, topY + 3), 16, topPaint);
-        canvas.drawCircle(Offset(left + p.width - 20, topY + 6), 13, topPaint);
-        canvas.drawRRect(puffRect, outlinePaint);
         continue;
       }
 
@@ -1026,46 +1131,77 @@ class WonderWorldPainter extends CustomPainter {
   void _drawGates(Canvas canvas, Size size, double groundY) {
     for (int i = 0; i < gatePositions.length; i++) {
       final screenX = gatePositions[i] - cameraX;
-      if (screenX < -60 || screenX > size.width + 60) continue;
+      if (screenX < -80 || screenX > size.width + 80) continue;
       final isOpen = openedGates.contains(i);
-      if (isOpen) {
-        // Open crystal obelisk base glowing emerald
-        if (propsSheet != null) {
-          _drawPropSprite(
-            canvas,
-            index: WonderPropIndex.crystalGate,
-            center: Offset(screenX, groundY - 22),
-            drawSize: 48,
-            scaleX: 1.0,
-            scaleY: 0.45,
+
+      if (gateArchImg != null) {
+        final src = Rect.fromLTWH(
+          0,
+          0,
+          gateArchImg!.width.toDouble(),
+          gateArchImg!.height.toDouble(),
+        );
+        if (isOpen) {
+          // Opened gate: lowered stone plinth (clean & passable)
+          canvas.drawImageRect(
+            gateArchImg!,
+            Rect.fromLTWH(
+              0,
+              gateArchImg!.height * 0.68,
+              gateArchImg!.width.toDouble(),
+              gateArchImg!.height * 0.32,
+            ),
+            Rect.fromCenter(center: Offset(screenX, groundY - 12), width: 64, height: 28),
+            Paint()..filterQuality = FilterQuality.none,
           );
+          continue;
         }
+
+        // Single clean sandstone & emerald obelisk gate (no weird vertical beam!)
+        const drawW = 82.0;
+        const drawH = 124.0;
+        canvas.drawImageRect(
+          gateArchImg!,
+          src,
+          Rect.fromCenter(
+            center: Offset(screenX, groundY - drawH * 0.44),
+            width: drawW,
+            height: drawH,
+          ),
+          Paint()..filterQuality = FilterQuality.none,
+        );
+
+        // Crisp floating golden lock badge so kids immediately see it's locked until solved
+        final bob = sin(time * 4.2) * 3.5;
+        final badgeCenter = Offset(screenX, groundY - drawH - 12 + bob);
+        final badgeRect = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: badgeCenter, width: 30, height: 30),
+          const Radius.circular(8),
+        );
+        canvas.drawRRect(badgeRect.shift(const Offset(0, 3)), Paint()..color = const Color(0xFF78350F));
+        canvas.drawRRect(badgeRect, Paint()..color = const Color(0xFFF59E0B));
+        canvas.drawRRect(
+          badgeRect,
+          Paint()
+            ..color = const Color(0xFFFEF08A)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+        final lockTp = TextPainter(
+          text: const TextSpan(
+            text: '🔒',
+            style: TextStyle(fontSize: 14),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        lockTp.paint(
+          canvas,
+          Offset(badgeCenter.dx - lockTp.width / 2, badgeCenter.dy - lockTp.height / 2),
+        );
         continue;
       }
 
-      if (propsSheet != null) {
-        final pulse = 1.0 + 0.04 * sin(time * 6);
-        // Stacked glowing pixel-art crystal obelisk pillar!
-        _drawPropSprite(
-          canvas,
-          index: WonderPropIndex.crystalGate,
-          center: Offset(screenX, groundY - 120),
-          drawSize: 96,
-          scaleX: pulse,
-          scaleY: 1.15,
-        );
-        _drawPropSprite(
-          canvas,
-          index: WonderPropIndex.crystalGate,
-          center: Offset(screenX, groundY - 46),
-          drawSize: 96,
-          scaleX: pulse,
-          scaleY: 1.15,
-        );
-        continue;
-      }
-
-      // Fallback barrier
+      if (isOpen) continue;
       final pulse = 0.75 + 0.25 * sin(time * 6);
       final barrierRect = Rect.fromLTWH(screenX - 10, groundY - 190, 20, 186);
       canvas.drawRRect(
@@ -1109,10 +1245,13 @@ class WonderWorldPainter extends CustomPainter {
   }
 
   void _drawAnswerBlocks(Canvas canvas, Size size, double groundY) {
+    const letters = ['A', 'B', 'C', 'D'];
     for (final block in blocks) {
       final sx = block.worldX - cameraX;
       if (sx < -120 || sx > size.width + 120) continue;
 
+      final isActiveZone = block.zoneIndex == activeZoneIndex;
+      final zoneAlpha = (isActiveZone || block.solved) ? 1.0 : 0.62;
       final wonderBob = wonderMode ? sin(time * 6 + block.optionIndex) * 5.0 : 0.0;
       final shakeX = block.shakeTimer > 0
           ? sin(block.shakeTimer * 48) * 6.0 * (block.shakeTimer / 0.35)
@@ -1121,61 +1260,55 @@ class WonderWorldPainter extends CustomPainter {
 
       final w = block.width;
       final h = block.height;
-      const extrudeY = 9.0;
-      const radius = Radius.circular(16);
+      const extrudeY = 8.0;
+      const radius = Radius.circular(8); // Crisp retro pixel-box corners!
 
       // Ground shadow under floating block
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(sx + shakeX, groundY - 6),
-          width: w * 0.78,
-          height: 12,
+          width: w * 0.72,
+          height: 10,
         ),
-        Paint()..color = Colors.black.withValues(alpha: 0.16),
+        Paint()..color = Colors.black.withValues(alpha: 0.14 * zoneAlpha),
       );
 
-      // Colors based on state
+      // Cohesive 16-bit pixel block colors
       Color frontTop;
       Color frontBottom;
       Color extrudeColor;
-      Color borderColor;
+      Color outlineColor;
       if (block.solved) {
         frontTop = const Color(0xFF34D399);
         frontBottom = const Color(0xFF059669);
-        extrudeColor = const Color(0xFF047857);
-        borderColor = const Color(0xFFA7F3D0);
+        extrudeColor = const Color(0xFF065F46);
+        outlineColor = const Color(0xFF064E3B);
       } else if (block.hit && !block.isCorrect) {
         frontTop = const Color(0xFFCBD5E1);
         frontBottom = const Color(0xFF94A3B8);
         extrudeColor = const Color(0xFF64748B);
-        borderColor = const Color(0xFFE2E8F0);
+        outlineColor = const Color(0xFF334155);
       } else {
         frontTop = wonderMode ? const Color(0xFFFDE047) : const Color(0xFFFCD34D);
         frontBottom = wonderMode ? const Color(0xFFF97316) : const Color(0xFFF59E0B);
-        extrudeColor = wonderMode ? const Color(0xFFC2410C) : const Color(0xFFB45309);
-        borderColor = const Color(0xFFFEF9C3);
+        extrudeColor = wonderMode ? const Color(0xFF9A3412) : const Color(0xFFB45309);
+        outlineColor = const Color(0xFF451A03); // Dark pixel-art outline matching tileset!
       }
 
       final left = sx + shakeX - w / 2;
       final top = sy - h / 2;
 
-      // 1. Clean 3D Extruded Rounded Base (zero jagged corner gaps!)
+      // 1. Extruded 3D pixel base
       final baseRRect = RRect.fromRectAndRadius(
         Rect.fromLTWH(left, top + extrudeY, w, h),
         radius,
       );
-      canvas.drawRRect(baseRRect, Paint()..color = extrudeColor);
-
-      // Subtle bottom drop shadow on the tile itself
       canvas.drawRRect(
         baseRRect,
-        Paint()
-          ..color = Colors.black.withValues(alpha: 0.22)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
+        Paint()..color = extrudeColor.withValues(alpha: zoneAlpha),
       );
 
-      // 2. Main Front Rounded Face
+      // 2. Main Front Face
       final frontRect = Rect.fromLTWH(left, top, w, h);
       final frontRRect = RRect.fromRectAndRadius(frontRect, radius);
       canvas.drawRRect(
@@ -1184,39 +1317,68 @@ class WonderWorldPainter extends CustomPainter {
           ..shader = ui.Gradient.linear(
             frontRect.topCenter,
             frontRect.bottomCenter,
-            [frontTop, frontBottom],
+            [
+              frontTop.withValues(alpha: zoneAlpha),
+              frontBottom.withValues(alpha: zoneAlpha),
+            ],
           ),
       );
 
-      // 3. Glossy top highlight band (tactile 3D cushion look)
-      final glossRect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(left + 6, top + 4, w - 12, h * 0.28),
-        const Radius.circular(10),
-      );
-      canvas.drawRRect(
-        glossRect,
-        Paint()..color = Colors.white.withValues(alpha: 0.28),
+      // 3. Crisp pixel inner highlight bevel (top & left edge)
+      canvas.drawRect(
+        Rect.fromLTWH(left + 4, top + 3, w - 8, 4),
+        Paint()..color = Colors.white.withValues(alpha: 0.45 * zoneAlpha),
       );
 
-      // 4. Clean rounded border
+      // 4. Crisp dark pixel-art outline around full block
       canvas.drawRRect(
-        frontRRect,
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, w, h + extrudeY),
+          radius,
+        ),
         Paint()
-          ..color = borderColor.withValues(alpha: 0.85)
+          ..color = outlineColor.withValues(alpha: 0.9 * zoneAlpha)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4,
+          ..strokeWidth = 2.6,
       );
 
-      // 5. Corner rivets
-      final rivetPaint = Paint()..color = extrudeColor.withValues(alpha: 0.55);
+      // 5. Small pixel corner rivets + A/B/C/D option tag on top-left
+      final rivetPaint = Paint()..color = outlineColor.withValues(alpha: 0.45 * zoneAlpha);
       for (final off in [
-        Offset(left + 10, top + 10),
-        Offset(left + w - 10, top + 10),
-        Offset(left + 10, top + h - 10),
-        Offset(left + w - 10, top + h - 10),
+        Offset(left + w - 8, top + 8),
+        Offset(left + 8, top + h - 8),
+        Offset(left + w - 8, top + h - 8),
       ]) {
-        canvas.drawCircle(off, 2.3, rivetPaint);
+        canvas.drawRect(
+          Rect.fromCenter(center: off, width: 4, height: 4),
+          rivetPaint,
+        );
       }
+
+      // Option letter pill (A, B, C, D)
+      final tagRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(left + 5, top + 5, 16, 15),
+        const Radius.circular(4),
+      );
+      canvas.drawRRect(
+        tagRect,
+        Paint()..color = outlineColor.withValues(alpha: 0.65 * zoneAlpha),
+      );
+      final tagTp = TextPainter(
+        text: TextSpan(
+          text: letters[block.optionIndex % 4],
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: zoneAlpha),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tagTp.paint(
+        canvas,
+        Offset(left + 13 - tagTp.width / 2, top + 12.5 - tagTp.height / 2),
+      );
 
       // Answer text on the block face
       final fontSize = block.label.length > 9
@@ -1228,23 +1390,28 @@ class WonderWorldPainter extends CustomPainter {
         text: TextSpan(
           text: block.solved ? '✓ ${block.label}' : block.label,
           style: TextStyle(
-            color: block.hit && !block.isCorrect
-                ? const Color(0xFF475569)
-                : Colors.white,
+            color: (block.hit && !block.isCorrect
+                    ? const Color(0xFF475569)
+                    : Colors.white)
+                .withValues(alpha: zoneAlpha),
             fontSize: fontSize,
             fontWeight: FontWeight.w900,
-            shadows: const [
-              Shadow(color: Colors.black38, offset: Offset(0, 1.5), blurRadius: 2),
+            shadows: [
+              Shadow(
+                color: Colors.black.withValues(alpha: 0.5 * zoneAlpha),
+                offset: const Offset(0, 1.5),
+                blurRadius: 1,
+              ),
             ],
           ),
         ),
         textAlign: TextAlign.center,
         maxLines: 2,
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: w - 14);
+      )..layout(maxWidth: w - 12);
       tp.paint(
         canvas,
-        Offset(sx + shakeX - tp.width / 2, sy - tp.height / 2),
+        Offset(sx + shakeX - tp.width / 2, sy + 4 - tp.height / 2),
       );
     }
   }

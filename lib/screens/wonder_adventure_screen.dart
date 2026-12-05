@@ -10,6 +10,7 @@ import '../models/curriculum.dart';
 import '../models/math_character.dart';
 import '../models/progress.dart';
 import '../models/question.dart';
+import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/wonder_world_painter.dart';
@@ -54,6 +55,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   ui.Image? _groundTileset;
   ui.Image? _skyPlatformTileset;
   ui.Image? _propsSheet;
+  ui.Image? _skyBg;
+  ui.Image? _gateArchImg;
+  ui.Image? _grassTreeImg;
+  ui.Image? _cloudPlatformImg;
   Duration _lastTick = Duration.zero;
   double _time = 0;
 
@@ -198,6 +203,31 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         setState(() => _propsSheet = pFrame.image);
       }
     } catch (_) {}
+
+    Future<ui.Image?> loadImg(String path) async {
+      try {
+        final d = await rootBundle.load(path);
+        final c = await ui.instantiateImageCodec(d.buffer.asUint8List());
+        return (await c.getNextFrame()).image;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final extras = await Future.wait([
+      loadImg('assets/sprites/wonder_sky_bg.png'),
+      loadImg('assets/sprites/gate_arch.png'),
+      loadImg('assets/sprites/grass_tree.png'),
+      loadImg('assets/sprites/cloud_platform.png'),
+    ]);
+    if (mounted) {
+      setState(() {
+        _skyBg = extras[0];
+        _gateArchImg = extras[1];
+        _grassTreeImg = extras[2];
+        _cloudPlatformImg = extras[3];
+      });
+    }
   }
 
   @override
@@ -210,6 +240,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _groundTileset?.dispose();
     _skyPlatformTileset?.dispose();
     _propsSheet?.dispose();
+    _skyBg?.dispose();
+    _gateArchImg?.dispose();
+    _grassTreeImg?.dispose();
+    _cloudPlatformImg?.dispose();
     super.dispose();
   }
 
@@ -236,6 +270,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _heroSquashX = 0.78;
     _heroSquashY = 1.26;
     HapticFeedback.selectionClick();
+    SoundService.instance.playJump();
   }
 
   void _triggerShake({double duration = 0.12, double intensity = 5.0}) {
@@ -688,6 +723,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         (_heroX - _goalX).abs() < 48) {
       _goalReached = true;
       HapticFeedback.mediumImpact();
+      SoundService.instance.playVictory();
       _spawnBurst(_goalX, 60, const [
         Color(0xFFFDE047),
         Color(0xFFEC4899),
@@ -745,6 +781,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       final reward = _wonderMode ? 10 : 5;
       _coinsEarned += reward;
       HapticFeedback.lightImpact();
+      SoundService.instance.playCorrect();
 
       _spawnBurst(block.worldX, block.worldY + 20, const [
         Color(0xFF34D399),
@@ -782,6 +819,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _zoneHadMistake.add(block.zoneIndex);
       _streak = 0;
       HapticFeedback.heavyImpact();
+      SoundService.instance.playWrong();
       _showHint = true;
       _statusBanner = 'Hampir! Coba lihat petunjuknya lalu sundul blok lain ya.';
       _statusBannerColor = AppTheme.coral;
@@ -908,6 +946,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                           groundTileset: _groundTileset,
                           skyPlatformTileset: _skyPlatformTileset,
                           propsSheet: _propsSheet,
+                          skyBg: _skyBg,
+                          gateArchImg: _gateArchImg,
+                          grassTreeImg: _grassTreeImg,
+                          cloudPlatformImg: _cloudPlatformImg,
                           biome: _biome,
                           characterIndex: widget.appState.settings.avatarIndex,
                           heroAnimState: _heroAnimState,
@@ -940,6 +982,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                           gatePositions: _gatePositions,
                           arenaStartXs: _arenaStartXs,
                           openedGates: _openedGates,
+                          activeZoneIndex: _activeZone,
                           goalX: _goalX,
                           goalReached: _goalReached,
                           shakeOffset: _shakeTimer > 0

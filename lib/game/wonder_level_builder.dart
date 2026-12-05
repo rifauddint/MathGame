@@ -99,20 +99,21 @@ class WonderLevelBuilder {
       final parkourType = (z + stageNumber - 1) % 5;
       final arenaPattern = (z + stageNumber - 1) % 3;
 
-      // Lush tropical island trees framing the parkour entrance
+      // Place lush background trees ONLY in open breathing room (never overlapping gates or signposts!)
+      // Gate is at prevZone + 1005, signpost is at zoneStart + 474, bounce pads at ~100..115.
       sceneryProps.add(
         WonderSceneryProp(
-          worldX: zoneStart + 42,
+          worldX: zoneStart + 215,
           propIndex: WonderPropIndex.islandTree,
-          scale: 1.0 + (z % 2) * 0.16,
+          scale: 1.15 + (z % 2) * 0.14,
         ),
       );
-      if (z % 2 == 1) {
+      if (z % 2 == 0) {
         sceneryProps.add(
           WonderSceneryProp(
-            worldX: zoneStart + 448,
+            worldX: zoneStart + 695, // Centered calmly behind the Answer Arena
             propIndex: WonderPropIndex.islandTree,
-            scale: 0.9,
+            scale: 1.05,
           ),
         );
       }
