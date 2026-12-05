@@ -35,29 +35,31 @@ Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengemb
   - Terintegrasi dengan `SoundService` (`jump`, `correct`, `wrong`, `victory`, `tap`) dan tombol mute dari `origin/main`.
 - [x] **Automated Tests & Skills**:
   - Workspace skills terpasang: `.agents/skills/2d-games/SKILL.md` & `.agents/skills/platformer/SKILL.md`.
-  - `flutter analyze`: 0 issues; `flutter test`: **10/10 lulus** (`test/widget_test.dart` + `test/wonder_level_test.dart` yang mengaudit fisika lompat, headroom blok, jangkauan platform, 5 biome, & nol tabrakan Arena Soal).
+  - `flutter analyze`: 0 issues; `flutter test`: **12/12 lulus** (`test/widget_test.dart` + `test/wonder_level_test.dart` yang mengaudit fisika lompat, headroom blok, jangkauan platform, safe spawn, 5 biome, Wonder coins, & nol tabrakan Arena Soal).
 
 ---
 
 ## TODO — Pekerjaan Lanjutan (Next Steps)
 
 ### Prioritas Tinggi (UX & Gameplay Polish)
-- [ ] **Responsivitas HP Kecil untuk Kartu Awan `Gambar Soal`**:
-  - Uji tampilan kartu `Gambar Soal` di layar HP portrait/landscape kecil; tambahkan opsi tap untuk *zoom modal* jika anak ingin melihat gambar kubus 3D / bangun datar lebih besar.
-- [ ] **Tombol Pause & Ulangi Stage di Wonder 2.5D**:
-  - Tambahkan dialog Pause (Lanjut, Ulangi Level, Ganti Karakter, Kembali ke Peta) agar anak tidak kehilangan fokus saat jeda.
-- [ ] **Variasi SFX & BGM Ringan**:
-  - Tambahkan bunyi khusus untuk ambil koin, injak slime (`BOING`), jamur trampolin, cincin turbo, dan aktivasi **Wonder Mode** (plus opsional BGM chiptune ceria yang bisa di-mute).
-- [ ] **Integrasi Koin Wonder 2.5D ke Progres & Hadiah**:
-  - Simpan total koin bintang yang dikumpulkan di Wonder 2.5D ke `AppState` agar bisa dipakai membuka lencana/aksesoris di Ruang Trofi.
+- [x] **Responsivitas HP Kecil untuk Kartu Awan `Gambar Soal` + Zoom Modal**:
+  - Kartu awan `Gambar Soal` dilengkapi tombol tutup `✕` besar dan **Zoom Modal (`🔍`)** saat di-tap.
+- [x] **Tombol Pause & Ulangi Stage di Wonder 2.5D**:
+  - Menu Jeda (`⏸`) dengan opsi Lanjut Main, Ganti Karakter, Ulangi Level, Switch Kontrol Joystick/Tombol, dan Kembali ke Peta.
+- [x] **Variasi SFX & BGM Seamless + BGM Khusus Wonder Mode**:
+  - `bgm_island.wav` (loop halus tanpa klik) + `bgm_wonder.wav` (musik cepat & magis khusus saat Wonder Mode aktif), serta SFX khusus koin, trampolin, turbo, hurt, wonder, dengan audio focus non-eksklusif.
+- [x] **Integrasi Koin Wonder 2.5D ke Progres & Hadiah**:
+  - Total koin bintang Wonder 2.5D tersimpan permanen di `AppState` & membuka lencana **Kolektor Koin Wonder** di Ruang Trofi.
 
 ### Prioritas Menengah (Variasi Konten & Tantangan)
-- [ ] **Variasi Musuh Tambahan**:
-  - Tambahkan 1–2 variasi musuh ramah anak (misal: kepiting pantai atau burung awan terbang) untuk Lv 3–5, tetap di luar Arena Soal.
-- [ ] **Stage 5 Mini-Boss Pulau**:
-  - Di akhir Lv 5, tambahkan Guardian Pulau yang harus dikalahkan dengan menjawab 3 soal berturut-turut untuk membuka peti harta raksasa.
-- [ ] **Dukungan Kontrol Swipe / Tap-to-Block Opsional**:
-  - Evaluasi apakah anak lebih nyaman dengan tombol `KIRI/KANAN/LOMPAT` saat ini atau perlu opsi ukuran tombol di pengaturan.
+- [x] **Variasi Musuh Tambahan (Lv 3–5)**:
+  - Ditambahkan **Kepiting Pantai** (*crab*) dan **Burung Awan Terbang** (*cloudBird*) di area parkour Lv 3–5 (tetap di luar Arena Soal).
+- [x] **Stage 5 Mini-Boss Pulau (*Guardian Pulau*)**:
+  - Guardian Pulau dengan bar hati (`❤️`) hadir di ujung Lv 5; setiap jawaban benar melemahkan Guardian hingga kalah dan membuka Peti Harta Raksasa (`+30` koin bonus).
+- [x] **Opsi Pengaturan Kontrol (Joystick vs Tombol Kiri/Kanan)**:
+  - Tersedia toggle **Kontrol Joystick** langsung di Menu Jeda (tersimpan permanen di `GameSettings.useJoystick`).
+- [x] **Fix Parallax Sky Smoothness**:
+  - Background langit pixel-art memakai `FilterQuality.low` + koordinat floor integer agar bergulir mulus tanpa efek *jaggy*.
 
 ### Catatan Teknis untuk Sesi Remote / CI
 - **Jangan commit `.env`** (token PixelLab hanya lokal; gunakan aset statis di `assets/sprites/`).

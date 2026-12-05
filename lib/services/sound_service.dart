@@ -32,6 +32,7 @@ class SoundService {
   AudioPlayer? _sfxPlayer;
   AudioPlayer? _bgmPlayer;
   bool _bgmPlaying = false;
+  String _currentBgmTrack = 'bgm_island.wav';
 
   Future<AudioPlayer> _ensureSfxPlayer() async {
     if (_sfxPlayer != null) return _sfxPlayer!;
@@ -67,20 +68,31 @@ class SoundService {
     }
   }
 
-  Future<void> startBgm({bool forceRestart = false}) async {
-    if (!_enabled) return;
-    if (_bgmPlaying && !forceRestart) return;
+  Future<void> startBgm({
+    bool forceRestart = false,
+    bool wonderMode = false,
+  }) async {
+    final targetTrack = wonderMode ? 'bgm_wonder.wav' : 'bgm_island.wav';
+    if (!_enabled) {
+      _currentBgmTrack = targetTrack;
+      return;
+    }
+    if (_bgmPlaying && !forceRestart && _currentBgmTrack == targetTrack) return;
+    _currentBgmTrack = targetTrack;
     try {
       final p = await _ensureBgmPlayer();
       await p.stop();
       await p.setReleaseMode(ReleaseMode.loop);
-      await p.setVolume(0.24);
-      await p.play(AssetSource('sfx/bgm_island.wav'));
+      await p.setVolume(wonderMode ? 0.28 : 0.22);
+      await p.play(AssetSource('sfx/$targetTrack'));
       _bgmPlaying = true;
     } catch (_) {
       _bgmPlaying = false;
     }
   }
+
+  Future<void> setWonderBgm(bool wonderMode) =>
+      startBgm(wonderMode: wonderMode);
 
   Future<void> stopBgm() async {
     _bgmPlaying = false;

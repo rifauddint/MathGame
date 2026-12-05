@@ -167,20 +167,37 @@ class WonderCoin {
   bool collected = false;
 }
 
+enum WonderEnemyType {
+  slime,
+  crab,
+  cloudBird,
+}
+
 class WonderSlime {
   WonderSlime({
     required this.minX,
     required this.maxX,
     required this.worldX,
     this.speed = 65,
+    this.type = WonderEnemyType.slime,
+    this.baseY = 0,
   });
 
   final double minX;
   final double maxX;
+  final WonderEnemyType type;
+  final double baseY; // 0 for ground enemies, >0 for flying cloudBird
   double worldX;
   double speed;
   bool squashed = false;
   double squashTimer = 0;
+
+  double currentY(double time) {
+    if (type == WonderEnemyType.cloudBird) {
+      return baseY + sin(time * 3.4 + minX * 0.02) * 20.0;
+    }
+    return 0;
+  }
 }
 
 class WonderFlowerItem {
@@ -365,6 +382,9 @@ class WonderWorldPainter extends CustomPainter {
     required this.activeZoneIndex,
     required this.goalX,
     required this.goalReached,
+    this.hasBoss = false,
+    this.bossHp = 0,
+    this.bossMaxHp = 5,
     this.shakeOffset = Offset.zero,
   });
 
@@ -413,6 +433,9 @@ class WonderWorldPainter extends CustomPainter {
   final int activeZoneIndex;
   final double goalX;
   final bool goalReached;
+  final bool hasBoss;
+  final int bossHp;
+  final int bossMaxHp;
   final Offset shakeOffset;
 
   @override
@@ -480,12 +503,13 @@ class WonderWorldPainter extends CustomPainter {
     // Crop bottom 18px ground strip from 320x180 backdrop -> clean 320x162 sky + mountains!
     const src = Rect.fromLTWH(0, 0, 320, 162);
     final bgH = groundY + 6.0;
-    final bgW = bgH * (320.0 / 162.0);
-    final scrollX = cameraX * 0.16;
+    final bgW = (bgH * (320.0 / 162.0)).roundToDouble();
+    final scrollX = (cameraX * 0.16).roundToDouble();
     final firstTile = (scrollX / bgW).floor() - 1;
     final count = (size.width / bgW).ceil() + 3;
 
-    final paint = Paint()..filterQuality = FilterQuality.none;
+    // FilterQuality.low eliminates jagged nearest-neighbor shimmer on scaled parallax sky!
+    final paint = Paint()..filterQuality = FilterQuality.low;
     if (wonderMode) {
       paint.colorFilter = const ColorFilter.mode(
         Color(0x66A855F7),
@@ -510,11 +534,11 @@ class WonderWorldPainter extends CustomPainter {
 
     for (int k = 0; k < count; k++) {
       final idx = firstTile + k;
-      final x = idx * bgW - scrollX;
+      final x = (idx * bgW - scrollX).floorToDouble();
       canvas.drawImageRect(
         bg,
         src,
-        Rect.fromLTWH(x, 0, bgW + 1.0, bgH),
+        Rect.fromLTWH(x, 0, bgW + 2.0, bgH),
         paint,
       );
     }
@@ -1505,12 +1529,90 @@ class WonderWorldPainter extends CustomPainter {
       final sx = s.worldX - cameraX;
       if (sx < -60 || sx > size.width + 60) continue;
 
+      if (s.type == WonderEnemyType.cloudBird) {
+        final birdY = s.currentY(time);
+        final sy = groundY - birdY;
+        final dir = s.speed >= 0 ? 1.0 : -1.0;
+        final flap = sin(time * 16) * 8.0;
+
+        // Ground shadow far below flying bird
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(sx, groundY + 4), width: 28, height: 7),
+          Paint()..color = Colors.black.withValues(alpha: 0.14),
+        );
+
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.scale(dir, s.squashed ? 0.4 : 1.0);
+        // Cute pixel-styled sky-blue cloud bird
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 40, height: 28),
+          Paint()..color = const Color(0xFF38BDF8),
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 40, height: 28),
+          Paint()
+            ..color = const Color(0xFF0C4A6E)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4,
+        );
+        // Wing flapping
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(-4, -8 + flap * 0.5), width: 20, height: 12),
+          Paint()..color = const Color(0xFFE0F2FE),
+        );
+        // Cute eye & golden beak
+        canvas.drawCircle(const Offset(10, -4), 3.5, Paint()..color = Colors.white);
+        canvas.drawCircle(const Offset(11.5, -4), 1.8, Paint()..color = const Color(0xFF0F172A));
+        final beak = Path()
+          ..moveTo(18, -2)
+          ..lineTo(27, 2)
+          ..lineTo(18, 6)
+          ..close();
+        canvas.drawPath(beak, Paint()..color = const Color(0xFFF59E0B));
+        canvas.restore();
+        continue;
+      }
+
+      if (s.type == WonderEnemyType.crab) {
+        final scuttle = s.squashed ? 0.0 : sin(time * 14).abs() * 3.0;
+        final sy = groundY - 14 - scuttle;
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(sx, groundY + 5), width: 42, height: 9),
+          Paint()..color = Colors.black.withValues(alpha: 0.22),
+        );
+        canvas.save();
+        canvas.translate(sx, s.squashed ? groundY - 6 : sy);
+        canvas.scale(1.0, s.squashed ? 0.35 : 1.0);
+        // Cute coral beach crab body + snapping claws
+        final snap = sin(time * 10) * 4.0;
+        canvas.drawCircle(Offset(-22, -10 + snap), 7, Paint()..color = const Color(0xFFEF4444));
+        canvas.drawCircle(Offset(22, -10 - snap), 7, Paint()..color = const Color(0xFFEF4444));
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 42, height: 26),
+          Paint()..color = const Color(0xFFF97316),
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 42, height: 26),
+          Paint()
+            ..color = const Color(0xFF7C2D12)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4,
+        );
+        canvas.drawCircle(const Offset(-8, -6), 4, Paint()..color = Colors.white);
+        canvas.drawCircle(const Offset(8, -6), 4, Paint()..color = Colors.white);
+        canvas.drawCircle(const Offset(-7.5, -6), 2, Paint()..color = const Color(0xFF0F172A));
+        canvas.drawCircle(const Offset(7.5, -6), 2, Paint()..color = const Color(0xFF0F172A));
+        canvas.restore();
+        continue;
+      }
+
       final hop = s.squashed ? 0.0 : (sin(time * 7 + s.minX) * 6.0).abs();
-      final sy = groundY - 26 - hop;
+      final sy = groundY - 22 - hop;
 
       // Ground shadow
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(sx, groundY - 5), width: 38, height: 10),
+        Rect.fromCenter(center: Offset(sx, groundY + 4), width: 38, height: 10),
         Paint()..color = Colors.black.withValues(alpha: 0.22),
       );
 
@@ -1521,7 +1623,7 @@ class WonderWorldPainter extends CustomPainter {
       _drawSprite(
         canvas,
         index: WonderSpriteIndex.slime,
-        center: Offset(sx, s.squashed ? groundY - 14 : sy),
+        center: Offset(sx, s.squashed ? groundY - 10 : sy),
         drawSize: 52,
         scaleX: scaleX,
         scaleY: scaleY,
@@ -1568,11 +1670,54 @@ class WonderWorldPainter extends CustomPainter {
       canvas,
       index: WonderSpriteIndex.treasureChest,
       center: Offset(sx, groundY - 52 - bounce),
-      drawSize: 76,
+      drawSize: hasBoss ? 92 : 76,
       scaleX: 1.0,
       scaleY: 1.0,
       fallbackColor: const Color(0xFFF59E0B),
     );
+
+    // Stage 5 Guardian Pulau Mini-Boss hovering ahead of the Giant Treasure Chest while HP > 0!
+    if (hasBoss && bossHp > 0) {
+      final bx = sx - 76;
+      final by = groundY - 110 + sin(time * 3.5) * 14.0;
+      canvas.drawCircle(
+        Offset(bx, by),
+        56,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(bx, by),
+            56,
+            [
+              const Color(0xFFA855F7).withValues(alpha: 0.55),
+              Colors.transparent,
+            ],
+          ),
+      );
+      _drawSprite(
+        canvas,
+        index: WonderSpriteIndex.slime,
+        center: Offset(bx, by),
+        drawSize: 96,
+        scaleX: 1.0 + sin(time * 5) * 0.06,
+        scaleY: 1.0 - sin(time * 5) * 0.06,
+        fallbackColor: const Color(0xFF9333EA),
+      );
+      // Boss HP Hearts above Guardian
+      final hearts = '❤️' * bossHp;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'GUARDIAN $hearts',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.w900,
+            shadows: [Shadow(color: Colors.black54, offset: Offset(0, 1.5))],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(bx - tp.width / 2, by - 62));
+    }
   }
 
   void _drawHero(Canvas canvas, Size size, double groundY) {

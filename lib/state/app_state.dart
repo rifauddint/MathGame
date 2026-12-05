@@ -10,12 +10,14 @@ class AppState extends ChangeNotifier {
   static const _settingsKey = 'math_island_settings_v1';
   static const _sessionsKey = 'math_island_sessions_v1';
   static const _stageStarsKey = 'math_island_stage_stars_v1';
+  static const _wonderCoinsKey = 'math_island_wonder_coins_v1';
 
   GameSettings _settings = const GameSettings();
   List<SessionRecord> _sessions = [];
 
   /// Maps `"$topicId:$stageNumber"` -> best stars (1..3)
   Map<String, int> _stageStars = {};
+  int _wonderCoins = 0;
   bool _loaded = false;
 
   GameSettings get settings => _settings;
@@ -74,6 +76,7 @@ class AppState extends ChangeNotifier {
     }
 
     SoundService.instance.enabled = _settings.soundEnabled;
+    _wonderCoins = prefs.getInt(_wonderCoinsKey) ?? 0;
     _loaded = true;
     notifyListeners();
   }
@@ -86,6 +89,7 @@ class AppState extends ChangeNotifier {
       jsonEncode(_sessions.map((s) => s.toJson()).toList()),
     );
     await prefs.setString(_stageStarsKey, jsonEncode(_stageStars));
+    await prefs.setInt(_wonderCoinsKey, _wonderCoins);
   }
 
   // ---------------------------------------------------------------------------
@@ -113,7 +117,9 @@ class AppState extends ChangeNotifier {
   int get totalStars =>
       _stageStars.values.fold(0, (sum, value) => sum + value);
 
-  int get totalCoins => totalStars * 25 + _sessions.length * 10;
+  int get wonderCoins => _wonderCoins;
+
+  int get totalCoins => totalStars * 25 + _sessions.length * 10 + _wonderCoins;
 
   int get totalQuestionsAnswered =>
       _sessions.fold(0, (sum, s) => sum + s.totalQuestions);
@@ -263,14 +269,25 @@ class AppState extends ChangeNotifier {
         emoji: '🧭',
         unlocked: _sessions.length >= 5,
       ),
+      BadgeItem(
+        id: 'wonder_collector',
+        title: 'Kolektor Koin Wonder',
+        description: 'Kumpulkan 30 koin bintang di Wonder 2.5D',
+        emoji: '🌟',
+        unlocked: _wonderCoins >= 30,
+      ),
     ];
   }
 
   // ---------------------------------------------------------------------------
   // Mutations
   // ---------------------------------------------------------------------------
-  Future<void> recordSession(SessionRecord record) async {
+  Future<void> recordSession(
+    SessionRecord record, {
+    int wonderCoinsEarned = 0,
+  }) async {
     _sessions.insert(0, record);
+    _wonderCoins += wonderCoinsEarned;
     final key = '${record.topicId}:${record.stageNumber}';
     final prev = _stageStars[key] ?? 0;
     if (record.starsEarned > prev) {
@@ -316,6 +333,7 @@ class AppState extends ChangeNotifier {
   Future<void> resetProgress() async {
     _sessions = [];
     _stageStars = {};
+    _wonderCoins = 0;
     notifyListeners();
     await _persist();
   }

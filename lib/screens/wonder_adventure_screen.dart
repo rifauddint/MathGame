@@ -13,6 +13,7 @@ import '../models/question.dart';
 import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/character_profile_dialog.dart';
 import '../widgets/math_scratchpad_sheet.dart';
 import '../widgets/math_visual_widget.dart';
 import '../widgets/wonder_world_painter.dart';
@@ -127,10 +128,14 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   bool _showHint = false;
   bool _wonderMode = false;
   double _wonderTimer = 0;
+  bool _paused = false;
   bool _goalReached = false;
   bool _finished = false;
   String? _statusBanner;
   Color _statusBannerColor = AppTheme.emerald;
+
+  bool get _isBossStage => widget.stageNumber >= 5;
+  int get _bossHp => max(0, _questions.length - _openedGates.length);
 
   @override
   void initState() {
@@ -288,7 +293,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _lastTick = elapsed;
     _time += dt;
 
-    if (_assetsReady && !_finished) {
+    if (_assetsReady && !_finished && !_paused) {
       final prevZone = _activeZone;
       final prevCoins = _coinsEarned;
       final prevWonder = _wonderMode;
@@ -684,16 +689,17 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       }
     }
 
-    // Wonder mode countdown
+    // Wonder mode countdown -> switch BGM smoothly back to normal island BGM
     if (_wonderMode) {
       _wonderTimer -= dt;
       if (_wonderTimer <= 0) {
         _wonderMode = false;
         _wonderTimer = 0;
+        SoundService.instance.setWonderBgm(false);
       }
     }
 
-    // 7. Update patrolling slimes
+    // 7. Update patrolling enemies (slime, beach crab, & flying cloud bird)
     for (final s in _slimes) {
       if (s.squashed) {
         s.squashTimer = max(0, s.squashTimer - dt);
@@ -708,18 +714,20 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         s.speed = -s.speed.abs();
       }
 
-      // Check hero vs slime collision
+      final enemyY = s.currentY(_time);
       final dx = (_heroX - s.worldX).abs();
+      final dyFromEnemy = _heroY - enemyY;
       if (dx < 34) {
-        if (_heroVy < -20 && _heroY > 18 && _heroY < 66) {
+        if (_heroVy < -20 && dyFromEnemy > 14 && dyFromEnemy < 68) {
           // Mario stomp!
           s.squashed = true;
           s.squashTimer = 0.55;
-          _heroVy = 460;
-          _coinsEarned += 2;
+          _heroVy = 480;
+          final stompCoins = s.type == WonderEnemyType.cloudBird ? 3 : 2;
+          _coinsEarned += stompCoins;
           HapticFeedback.lightImpact();
           SoundService.instance.playBoing();
-          _spawnBurst(s.worldX, 30, const [
+          _spawnBurst(s.worldX, enemyY + 30, const [
             Color(0xFF34D399),
             Color(0xFFFDE047),
             Colors.white,
@@ -727,12 +735,12 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
           _popups.add(
             FloatingPopup(
               x: s.worldX,
-              y: 65,
-              text: 'BOING! +2',
+              y: enemyY + 65,
+              text: 'BOING! +$stompCoins',
               color: const Color(0xFF6EE7B7),
             ),
           );
-        } else if (_heroY < 26 && _invincibleTimer <= 0) {
+        } else if (dyFromEnemy.abs() < 28 && _invincibleTimer <= 0) {
           // Trigger proper hurt state + playful knockback + brief invincibility
           _hurtTimer = 0.55;
           _invincibleTimer = 1.25;
@@ -742,7 +750,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
           _heroSquashY = 0.80;
           HapticFeedback.heavyImpact();
           SoundService.instance.playHurt();
-          _spawnBurst(_heroX, 40, const [
+          _spawnBurst(_heroX, _heroY + 40, const [
             Color(0xFFFCA5A5),
             Color(0xFFEF4444),
             Colors.white,
@@ -750,7 +758,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
           _popups.add(
             FloatingPopup(
               x: _heroX,
-              y: 78,
+              y: _heroY + 78,
               text: 'Aduh!',
               color: const Color(0xFFFCA5A5),
             ),
@@ -764,6 +772,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         _openedGates.length == _questions.length &&
         (_heroX - _goalX).abs() < 48) {
       _goalReached = true;
+      if (_isBossStage) {
+        _coinsEarned += 30;
+      }
       HapticFeedback.mediumImpact();
       SoundService.instance.playVictory();
       _spawnBurst(_goalX, 60, const [
@@ -771,12 +782,12 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         Color(0xFFEC4899),
         Color(0xFF38BDF8),
         Color(0xFF34D399),
-      ], count: 28);
+      ], count: 32);
       _popups.add(
         FloatingPopup(
           x: _goalX,
           y: 110,
-          text: 'HARTA DITEMUKAN! ★',
+          text: _isBossStage ? 'BOSS KALAH! +30 ★' : 'HARTA DITEMUKAN! ★',
           color: const Color(0xFFFDE047),
           life: 1.5,
         ),
@@ -885,6 +896,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _coinsEarned += 5;
     HapticFeedback.mediumImpact();
     SoundService.instance.playWonder();
+    SoundService.instance.setWonderBgm(true);
     _spawnBurst(x, y, const [
       Color(0xFFFDE047),
       Color(0xFFEC4899),
@@ -929,6 +941,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         starsEarned: stars,
         hintsUsed: _hintsUsed,
       ),
+      wonderCoinsEarned: _coinsEarned,
     );
     if (mounted) {
       setState(() => _finished = true);
@@ -1074,6 +1087,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 activeZoneIndex: _activeZone,
                                 goalX: _goalX,
                                 goalReached: _goalReached,
+                                hasBoss: _isBossStage,
+                                bossHp: _bossHp,
+                                bossMaxHp: _questions.length,
                                 shakeOffset: _shakeTimer > 0
                                     ? Offset(
                                         sin(_time * 85) *
@@ -1163,9 +1179,54 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                         ),
                                       ),
                                       const SizedBox(height: 6),
-                                      MathVisualWidget(
-                                        spec: currentQ.visual,
-                                        accentColor: widget.topic.primaryColor,
+                                      GestureDetector(
+                                        onTap: () => _openVisualZoom(currentQ),
+                                        child: Stack(
+                                          children: [
+                                            MathVisualWidget(
+                                              spec: currentQ.visual,
+                                              accentColor:
+                                                  widget.topic.primaryColor,
+                                            ),
+                                            Positioned(
+                                              right: 6,
+                                              bottom: 6,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 7,
+                                                  vertical: 3,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.58),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: const Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.zoom_in_rounded,
+                                                      size: 13,
+                                                      color: Colors.white,
+                                                    ),
+                                                    SizedBox(width: 2),
+                                                    Text(
+                                                      'Zoom',
+                                                      style: TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -1431,7 +1492,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                     widget.appState.settings.copyWith(soundEnabled: next),
                   );
                   if (next) {
-                    SoundService.instance.startBgm(forceRestart: true);
+                    SoundService.instance.startBgm(
+                      forceRestart: true,
+                      wonderMode: _wonderMode,
+                    );
                     SoundService.instance.playTap();
                   }
                   setState(() {});
@@ -1441,6 +1505,16 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                       ? Icons.music_note_rounded
                       : Icons.music_off_rounded,
                   color: _wonderMode ? Colors.white : AppTheme.oceanMid,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              // Pause Menu button
+              IconButton(
+                tooltip: 'Jeda (Pause)',
+                onPressed: _openPauseMenu,
+                icon: Icon(
+                  Icons.pause_circle_outline_rounded,
+                  color: _wonderMode ? Colors.white : AppTheme.inkDark,
                 ),
                 visualDensity: VisualDensity.compact,
               ),
@@ -1491,18 +1565,252 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     );
   }
 
+  void _openVisualZoom(MathQuestion q) {
+    _joystickAxis = 0;
+    _heldKeys.clear();
+    setState(() => _paused = true);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.zoom_in_rounded, color: AppTheme.oceanMid),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Perbesar Gambar Soal',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.inkDark,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  q.prompt,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.inkDark,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                MathVisualWidget(
+                  spec: q.visual,
+                  accentColor: widget.topic.primaryColor,
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: widget.topic.primaryColor,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Tutup & Lanjut Main'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ).then((_) {
+      if (mounted) setState(() => _paused = false);
+    });
+  }
+
+  Future<void> _openPauseMenu() async {
+    _joystickAxis = 0;
+    _heldKeys.clear();
+    SoundService.instance.playTap();
+    setState(() => _paused = true);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final useJoy = widget.appState.settings.useJoystick;
+          return Dialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Jeda Petualangan',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.inkDark,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Control style toggle (Joystick vs Buttons)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.sports_esports_rounded,
+                            color: AppTheme.oceanMid,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Kontrol Joystick',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.inkDark,
+                              ),
+                            ),
+                          ),
+                          Switch(
+                            value: useJoy,
+                            onChanged: (val) async {
+                              await widget.appState.updateSettings(
+                                widget.appState.settings.copyWith(
+                                  useJoystick: val,
+                                ),
+                              );
+                              setModalState(() {});
+                              if (mounted) setState(() {});
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.emerald,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Lanjut Main'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        final changed = await showDialog<bool>(
+                          context: context,
+                          builder: (_) => CharacterProfileDialog(
+                            appState: widget.appState,
+                          ),
+                        );
+                        if (changed == true && mounted) {
+                          _loadSpriteSheet();
+                        }
+                      },
+                      icon: const Icon(Icons.person_rounded),
+                      label: const Text('Ganti Karakter'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        Navigator.of(context).pushReplacement(
+                          MaterialPageRoute(
+                            builder: (_) => WonderAdventureScreen(
+                              appState: widget.appState,
+                              topic: widget.topic,
+                              stageNumber: widget.stageNumber,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.replay_rounded),
+                      label: const Text('Ulangi Level'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        Navigator.of(context).pop();
+                      },
+                      icon: const Icon(Icons.map_rounded, color: AppTheme.coral),
+                      label: const Text(
+                        'Kembali ke Peta Pulau',
+                        style: TextStyle(
+                          color: AppTheme.coral,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (mounted) {
+      setState(() => _paused = false);
+    }
+  }
+
   Widget _buildControlsBar() {
+    final useJoystick = widget.appState.settings.useJoystick;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       color: _wonderMode ? const Color(0xFF1E1B4B) : const Color(0xFF78350F),
       child: Row(
         children: [
-          _SimpleJoystick(
-            accentColor: _wonderMode
-                ? const Color(0xFFC084FC)
-                : const Color(0xFF38BDF8),
-            onAxisChanged: (axis) => _joystickAxis = axis,
-          ),
+          if (useJoystick)
+            _SimpleJoystick(
+              accentColor: _wonderMode
+                  ? const Color(0xFFC084FC)
+                  : const Color(0xFF38BDF8),
+              onAxisChanged: (axis) => _joystickAxis = axis,
+            )
+          else ...[
+            _DirHoldBtn(
+              icon: Icons.arrow_back_rounded,
+              label: 'KIRI',
+              onChanged: (down) => _joystickAxis = down ? -1.0 : 0.0,
+            ),
+            const SizedBox(width: 10),
+            _DirHoldBtn(
+              icon: Icons.arrow_forward_rounded,
+              label: 'KANAN',
+              onChanged: (down) => _joystickAxis = down ? 1.0 : 0.0,
+            ),
+          ],
           const Spacer(),
           if (_wonderMode)
             Container(
@@ -1802,6 +2110,50 @@ class _SimpleJoystickState extends State<_SimpleJoystick> {
                   color: Color(0xFF0F172A),
                   size: 20,
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DirHoldBtn extends StatelessWidget {
+  const _DirHoldBtn({
+    required this.icon,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => onChanged(true),
+      onTapUp: (_) => onChanged(false),
+      onTapCancel: () => onChanged(false),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF38BDF8).withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 2),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 20),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w900,
+                fontSize: 13,
               ),
             ),
           ],

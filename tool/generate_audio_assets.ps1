@@ -113,13 +113,13 @@ for ($i = 0; $i -lt $n; $i++) {
 }
 Write-Wav (Join-Path $sfxDir "hurt.wav") $buf
 
-# 6. bgm_island.wav (8.0s cheerful seamless C-major / G-major / Am / F tropical chiptune loop)
-$stepSec = 0.25 # 120 BPM eighth-note groove (32 steps = 8.0s seamless loop!)
+# 6. bgm_island.wav (8.0s seamless loop with zero-crossing fade & smooth C-G-Am-F-G resolution)
+$stepSec = 0.25 # 120 BPM eighth-note groove (32 steps = 8.0s)
 $melody = @(
   523.25, 659.25, 783.99, 659.25, 880.00, 783.99, 659.25, 523.25, # Bar 1 (C)
   587.33, 783.99, 987.77, 783.99, 880.00, 783.99, 659.25, 587.33, # Bar 2 (G)
   440.00, 523.25, 659.25, 523.25, 783.99, 659.25, 523.25, 440.00, # Bar 3 (Am)
-  349.23, 440.00, 523.25, 659.25, 587.33, 523.25, 587.33, 659.25  # Bar 4 (F -> G)
+  349.23, 440.00, 523.25, 659.25, 587.33, 493.88, 392.00, 493.88  # Bar 4 (F -> G7 -> resolves to C!)
 )
 $bass = @(
   130.81, 196.00, 130.81, 196.00, # C
@@ -129,6 +129,9 @@ $bass = @(
 )
 $totalSamples = [int]($sampleRate * ($melody.Length * $stepSec))
 $bgm = New-Object double[] $totalSamples
+$mPhase = 0.0
+$bPhase = 0.0
+$fadeSamples = [int]($sampleRate * 0.015)
 for ($i = 0; $i -lt $totalSamples; $i++) {
   $t = $i / $sampleRate
   $stepIdx = [Math]::Min($melody.Length - 1, [int]($t / $stepSec))
@@ -136,16 +139,64 @@ for ($i = 0; $i -lt $totalSamples; $i++) {
   $mFreq = $melody[$stepIdx]
   $bFreq = $bass[[int]($stepIdx / 2)]
 
-  # Soft triangle-like melody with pluck envelope
-  $mEnv = [Math]::Exp(-$localT * 6.5) * [Math]::Min(1.0, $localT / 0.01)
-  $mWave = 0.7 * [Math]::Sin(2 * [Math]::PI * $mFreq * $t) + 0.2 * [Math]::Sin(4 * [Math]::PI * $mFreq * $t)
+  $mPhase += 2 * [Math]::PI * $mFreq / $sampleRate
+  $bPhase += 2 * [Math]::PI * $bFreq / $sampleRate
 
-  # Warm bass pulse
+  $mEnv = [Math]::Exp(-$localT * 6.0) * [Math]::Min(1.0, $localT / 0.012)
+  $mWave = 0.72 * [Math]::Sin($mPhase) + 0.18 * [Math]::Sin(2 * $mPhase)
+
   $bLocal = $t % ($stepSec * 2)
-  $bEnv = [Math]::Exp(-$bLocal * 4.5) * [Math]::Min(1.0, $bLocal / 0.015)
-  $bWave = [Math]::Sin(2 * [Math]::PI * $bFreq * $t)
+  $bEnv = [Math]::Exp(-$bLocal * 4.2) * [Math]::Min(1.0, $bLocal / 0.015)
+  $bWave = [Math]::Sin($bPhase)
 
-  $bgm[$i] = ($mWave * $mEnv * 0.34) + ($bWave * $bEnv * 0.24)
+  # Seamless loop edge fade (eliminates clicks/pops on loop wrap!)
+  $edge = 1.0
+  if ($i -lt $fadeSamples) { $edge = $i / $fadeSamples }
+  elseif ($i -gt ($totalSamples - $fadeSamples)) { $edge = ($totalSamples - $i) / $fadeSamples }
+
+  $bgm[$i] = (($mWave * $mEnv * 0.34) + ($bWave * $bEnv * 0.24)) * $edge
 }
 Write-Wav (Join-Path $sfxDir "bgm_island.wav") $bgm
-Write-Output "[DONE] All offline chiptune BGM & SFX generated!"
+
+# 7. bgm_wonder.wav (6.4s energetic upbeat 150 BPM sparkly Wonder Mode chiptune loop!)
+$wStep = 0.20 # 150 BPM (32 steps = 6.4s)
+$wMel = @(
+  523.25, 659.25, 783.99, 1046.50, 987.77, 783.99, 880.00, 1046.50,
+  659.25, 783.99, 987.77, 1318.51, 1174.66, 987.77, 1046.50, 1318.51,
+  880.00, 1046.50, 1318.51, 1046.50, 987.77, 880.00, 783.99, 659.25,
+  698.46, 880.00, 1046.50, 1174.66, 1318.51, 1174.66, 987.77, 783.99
+)
+$wBass = @(
+  261.63, 196.00, 261.63, 196.00,
+  329.63, 246.94, 329.63, 246.94,
+  220.00, 164.81, 220.00, 164.81,
+  174.61, 220.00, 196.00, 246.94
+)
+$wTotal = [int]($sampleRate * ($wMel.Length * $wStep))
+$wBgm = New-Object double[] $wTotal
+$wmPhase = 0.0
+$wbPhase = 0.0
+for ($i = 0; $i -lt $wTotal; $i++) {
+  $t = $i / $sampleRate
+  $sIdx = [Math]::Min($wMel.Length - 1, [int]($t / $wStep))
+  $lt = $t - ($sIdx * $wStep)
+  $wmPhase += 2 * [Math]::PI * $wMel[$sIdx] / $sampleRate
+  $wbPhase += 2 * [Math]::PI * $wBass[[int]($sIdx / 2)] / $sampleRate
+
+  $mEnv = [Math]::Exp(-$lt * 7.5) * [Math]::Min(1.0, $lt / 0.008)
+  # Bright sparkly chiptune pulse+sine blend for Wonder Mode!
+  $sq = if ([Math]::Sin($wmPhase) -ge 0) { 0.35 } else { -0.35 }
+  $mWave = 0.55 * [Math]::Sin($wmPhase) + $sq + 0.15 * [Math]::Sin(3 * $wmPhase)
+
+  $bl = $t % ($wStep * 2)
+  $bEnv = [Math]::Exp(-$bl * 5.0) * [Math]::Min(1.0, $bl / 0.01)
+  $bWave = [Math]::Sin($wbPhase)
+
+  $edge = 1.0
+  if ($i -lt $fadeSamples) { $edge = $i / $fadeSamples }
+  elseif ($i -gt ($wTotal - $fadeSamples)) { $edge = ($wTotal - $i) / $fadeSamples }
+
+  $wBgm[$i] = (($mWave * $mEnv * 0.32) + ($bWave * $bEnv * 0.25)) * $edge
+}
+Write-Wav (Join-Path $sfxDir "bgm_wonder.wav") $wBgm
+Write-Output "[DONE] All offline chiptune BGM (normal + wonder) & SFX generated!"

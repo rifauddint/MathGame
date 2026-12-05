@@ -140,7 +140,8 @@ class WonderLevelBuilder {
             minX: zoneStart + 410,
             maxX: zoneStart + 640,
             worldX: zoneStart + 520,
-            speed: 62,
+            speed: stageNumber >= 3 ? 78 : 62,
+            type: stageNumber >= 3 ? WonderEnemyType.crab : WonderEnemyType.slime,
           ),
         );
       } else if (parkourType == 1) {
@@ -203,6 +204,10 @@ class WonderLevelBuilder {
             maxX: zoneStart + 630,
             worldX: zoneStart + 510,
             speed: 68,
+            type: stageNumber >= 3
+                ? WonderEnemyType.cloudBird
+                : WonderEnemyType.slime,
+            baseY: stageNumber >= 3 ? 128 : 0,
           ),
         );
       } else if (parkourType == 3) {

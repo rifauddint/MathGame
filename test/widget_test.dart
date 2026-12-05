@@ -167,4 +167,31 @@ void main() {
     expect(find.text('Hapus'), findsOneWidget);
     expect(find.text('Selesai'), findsOneWidget);
   });
+
+  test('AppState persists Wonder coins and unlocks Wonder Collector badge', () async {
+    final state = AppState();
+    await state.load();
+
+    await state.recordSession(
+      SessionRecord(
+        id: 'w1',
+        timestamp: DateTime.now(),
+        gradeId: 'sd_5',
+        topicId: 'sd5_pecahan_desimal',
+        stageNumber: 5,
+        totalQuestions: 5,
+        correctAnswers: 5,
+        durationSeconds: 60,
+        starsEarned: 3,
+        hintsUsed: 0,
+      ),
+      wonderCoinsEarned: 35,
+    );
+
+    expect(state.wonderCoins, 35);
+    expect(
+      state.badges.firstWhere((b) => b.id == 'wonder_collector').unlocked,
+      isTrue,
+    );
+  });
 }
