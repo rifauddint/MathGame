@@ -69,10 +69,26 @@ class _IsometricWorldCanvasState extends State<IsometricWorldCanvas>
   List<Offset> _computeCenters(Size size, int count) {
     final centers = <Offset>[];
     if (count == 0) return centers;
-    // Generous top/bottom margins inside the dedicated unobstructed map viewport
-    // so Island 1 (bottom) and Island N (top) + their labels are NEVER clipped.
-    final topPad = max(54.0, size.height * 0.14);
-    final bottomPad = max(62.0, size.height * 0.16);
+
+    final isWide = size.width > size.height * 1.12;
+    if (isWide) {
+      // Landscape / Tablet / PC: winding left-to-right archipelago!
+      final sidePad = max(76.0, size.width * 0.11);
+      final usableW = max(120.0, size.width - sidePad * 2);
+      final stepX = count == 1 ? 0.0 : usableW / (count - 1);
+      for (var i = 0; i < count; i++) {
+        final t = count == 1 ? 0.5 : i / (count - 1);
+        final x = sidePad + i * stepX;
+        final waveY = sin(t * pi * 2.0 + 0.6) * min(size.height * 0.24, 110.0);
+        final y = size.height * 0.50 - waveY;
+        centers.add(Offset(x, y));
+      }
+      return centers;
+    }
+
+    // Portrait Phone: winding bottom-to-top archipelago with safe top/bottom padding
+    final topPad = max(50.0, size.height * 0.13);
+    final bottomPad = max(58.0, size.height * 0.15);
     final usableH = max(80.0, size.height - topPad - bottomPad);
     final stepY = count == 1 ? 0.0 : usableH / (count - 1);
 
