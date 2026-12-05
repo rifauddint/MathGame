@@ -194,4 +194,49 @@ void main() {
       isTrue,
     );
   });
+
+  test('AppState Coin Shop purchases/equips trails and persists Time Attack high score', () async {
+    final state = AppState();
+    await state.load();
+
+    // Give coins via Time Attack
+    await state.recordTimeAttack(score: 120, coinsEarned: 50);
+    expect(state.timeAttackHighScore, 120);
+    expect(state.totalCoins, greaterThanOrEqualTo(50));
+
+    // Purchase a 40-coin trail
+    final bought = await state.purchaseShopItem('star_trail', 40);
+    expect(bought, isTrue);
+    expect(state.ownsShopItem('star_trail'), isTrue);
+    expect(state.equippedTrailId, 'star_trail');
+
+    // Cannot buy expensive item without enough coins
+    final failed = await state.purchaseShopItem('crown_aura', 150);
+    expect(failed, isFalse);
+
+    // Unequip works
+    await state.equipTrail('none');
+    expect(state.equippedTrailId, 'none');
+
+    // Lower score does not overwrite high score
+    await state.recordTimeAttack(score: 80, coinsEarned: 16);
+    expect(state.timeAttackHighScore, 120);
+  });
+
+  testWidgets('HomeWorldScreen launches 60s Time Attack mode (Kilat 60d)',
+      (WidgetTester tester) async {
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(MathIslandApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Kilat 60d'), findsOneWidget);
+    await tester.tap(find.text('Kilat 60d'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('60d'), findsOneWidget);
+    expect(find.text('Skor: 0'), findsOneWidget);
+  });
 }

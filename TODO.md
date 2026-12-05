@@ -61,6 +61,14 @@ Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengemb
 - [x] **Fix Parallax Sky Smoothness**:
   - Background langit pixel-art memakai `FilterQuality.low` + koordinat floor integer agar bergulir mulus tanpa efek *jaggy*.
 
+### Update v2 (Konten & Fitur Baru)
+- [x] **PixelLab Enemy & Boss Sprite Sheet (`enemies_spritesheet.png`)**:
+  - Sprite pixel-art 64×64 untuk **Kepiting Pantai** (`crab`), **Burung Awan** (`cloud_bird`), dan **Guardian Pulau** (`guardian_boss`) terpasang di `WonderWorldPainter`.
+- [x] **Toko Hadiah Koin Bintang & Efek Jejak Hero**:
+  - Toko Koin di `TrophyRoomScreen` dengan 4 kosmetik jejak lari (*Jejak Bintang*, *Jejak Pelangi*, *Kristal Es*, *Mahkota Aura*) yang langsung tampil real-time di Wonder 2.5D.
+- [x] **Mode Latihan Kilat 60 Detik (*Time Attack Arcade*)**:
+  - Mode adu cepat 60 detik (`lib/screens/time_attack_screen.dart`) dengan combo multiplier (`2x`/`3x`), bonus `+2 detik` tiap 3-streak, Papan Coret-Coret, hadiah koin bintang, dan Rekor Tertinggi permanen.
+
 ### Catatan Teknis untuk Sesi Remote / CI
 - **Jangan commit `.env`** (token PixelLab hanya lokal; gunakan aset statis di `assets/sprites/`).
 - Setiap perubahan fisika atau layout level di `WonderLevelBuilder`, wajib jalankan:

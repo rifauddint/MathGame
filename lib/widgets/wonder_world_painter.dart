@@ -21,6 +21,14 @@ class WonderPropIndex {
   static const double tileSize = 64.0;
 }
 
+/// Sprite sheet indices in `assets/sprites/enemies_spritesheet.png` (192x64, 3x64).
+class WonderEnemySpriteIndex {
+  static const int crab = 0;
+  static const int cloudBird = 1;
+  static const int guardianBoss = 2;
+  static const double tileSize = 64.0;
+}
+
 /// 5 distinct visual biomes tied to stageNumber (Lv 1..5) so every level feels fresh!
 class WonderBiomeTheme {
   const WonderBiomeTheme({
@@ -347,6 +355,8 @@ class WonderWorldPainter extends CustomPainter {
     required this.gateArchImg,
     required this.grassTreeImg,
     required this.cloudPlatformImg,
+    this.enemiesSheet,
+    this.equippedTrailId = 'none',
     required this.biome,
     required this.characterIndex,
     required this.heroAnimState,
@@ -398,6 +408,8 @@ class WonderWorldPainter extends CustomPainter {
   final ui.Image? gateArchImg;
   final ui.Image? grassTreeImg;
   final ui.Image? cloudPlatformImg;
+  final ui.Image? enemiesSheet;
+  final String equippedTrailId;
   final WonderBiomeTheme biome;
   final int characterIndex;
   final HeroAnimState heroAnimState;
@@ -1541,10 +1553,22 @@ class WonderWorldPainter extends CustomPainter {
           Paint()..color = Colors.black.withValues(alpha: 0.14),
         );
 
+        // PixelLab Cloud Bird sprite (faces RIGHT naturally)
+        if (_drawEnemySprite(
+          canvas,
+          index: WonderEnemySpriteIndex.cloudBird,
+          center: Offset(sx, sy),
+          drawSize: 58,
+          scaleX: dir * (1.0 + sin(time * 14) * 0.05),
+          scaleY: s.squashed ? 0.38 : (1.0 - sin(time * 14) * 0.06),
+        )) {
+          continue;
+        }
+
         canvas.save();
         canvas.translate(sx, sy);
         canvas.scale(dir, s.squashed ? 0.4 : 1.0);
-        // Cute pixel-styled sky-blue cloud bird
+        // Fallback cute pixel-styled sky-blue cloud bird
         canvas.drawOval(
           Rect.fromCenter(center: Offset.zero, width: 40, height: 28),
           Paint()..color = const Color(0xFF38BDF8),
@@ -1576,15 +1600,28 @@ class WonderWorldPainter extends CustomPainter {
 
       if (s.type == WonderEnemyType.crab) {
         final scuttle = s.squashed ? 0.0 : sin(time * 14).abs() * 3.0;
-        final sy = groundY - 14 - scuttle;
+        final sy = groundY - 22 - scuttle;
         canvas.drawOval(
-          Rect.fromCenter(center: Offset(sx, groundY + 5), width: 42, height: 9),
+          Rect.fromCenter(center: Offset(sx, groundY + 5), width: 44, height: 9),
           Paint()..color = Colors.black.withValues(alpha: 0.22),
         );
+
+        // PixelLab Beach Crab sprite
+        if (_drawEnemySprite(
+          canvas,
+          index: WonderEnemySpriteIndex.crab,
+          center: Offset(sx, s.squashed ? groundY - 10 : sy),
+          drawSize: 56,
+          scaleX: s.squashed ? 1.35 : (1.0 + sin(time * 12) * 0.05),
+          scaleY: s.squashed ? 0.35 : (1.0 - sin(time * 12) * 0.05),
+        )) {
+          continue;
+        }
+
         canvas.save();
-        canvas.translate(sx, s.squashed ? groundY - 6 : sy);
+        canvas.translate(sx, s.squashed ? groundY - 6 : groundY - 14 - scuttle);
         canvas.scale(1.0, s.squashed ? 0.35 : 1.0);
-        // Cute coral beach crab body + snapping claws
+        // Fallback cute coral beach crab body + snapping claws
         final snap = sin(time * 10) * 4.0;
         canvas.drawCircle(Offset(-22, -10 + snap), 7, Paint()..color = const Color(0xFFEF4444));
         canvas.drawCircle(Offset(22, -10 - snap), 7, Paint()..color = const Color(0xFFEF4444));
@@ -1693,15 +1730,24 @@ class WonderWorldPainter extends CustomPainter {
             ],
           ),
       );
-      _drawSprite(
+      if (!_drawEnemySprite(
         canvas,
-        index: WonderSpriteIndex.slime,
+        index: WonderEnemySpriteIndex.guardianBoss,
         center: Offset(bx, by),
-        drawSize: 96,
-        scaleX: 1.0 + sin(time * 5) * 0.06,
-        scaleY: 1.0 - sin(time * 5) * 0.06,
-        fallbackColor: const Color(0xFF9333EA),
-      );
+        drawSize: 106,
+        scaleX: 1.0 + sin(time * 5) * 0.05,
+        scaleY: 1.0 - sin(time * 5) * 0.05,
+      )) {
+        _drawSprite(
+          canvas,
+          index: WonderSpriteIndex.slime,
+          center: Offset(bx, by),
+          drawSize: 96,
+          scaleX: 1.0 + sin(time * 5) * 0.06,
+          scaleY: 1.0 - sin(time * 5) * 0.06,
+          fallbackColor: const Color(0xFF9333EA),
+        );
+      }
       // Boss HP Hearts above Guardian
       final hearts = '❤️' * bossHp;
       final tp = TextPainter(
@@ -1757,6 +1803,25 @@ class WonderWorldPainter extends CustomPainter {
       Paint()..color = Colors.black.withValues(alpha: 0.30 * shadowFactor),
     );
 
+    // Crown Aura shop cosmetic: soft royal purple-gold halo behind hero
+    if (equippedTrailId == 'crown_aura') {
+      canvas.drawCircle(
+        Offset(sx, sy),
+        40,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(sx, sy),
+            40,
+            [
+              const Color(0xFFFDE047).withValues(alpha: 0.45),
+              const Color(0xFF8B5CF6).withValues(alpha: 0.22),
+              Colors.transparent,
+            ],
+            const [0.0, 0.6, 1.0],
+          ),
+      );
+    }
+
     // Wonder aura around hero when Wonder Mode active
     if (wonderMode) {
       canvas.drawCircle(
@@ -1796,6 +1861,56 @@ class WonderWorldPainter extends CustomPainter {
       hurtFlash: isHurtFlashing,
     );
     canvas.restore();
+
+    // Floating golden crown above hero when Crown Aura is equipped
+    if (equippedTrailId == 'crown_aura') {
+      final crownBob = sin(time * 5.0) * 3.5;
+      final crownTp = TextPainter(
+        text: const TextSpan(
+          text: '👑',
+          style: TextStyle(fontSize: 18),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      crownTp.paint(
+        canvas,
+        Offset(sx - crownTp.width / 2, sy - 46 + crownBob),
+      );
+    }
+  }
+
+  bool _drawEnemySprite(
+    Canvas canvas, {
+    required int index,
+    required Offset center,
+    required double drawSize,
+    required double scaleX,
+    required double scaleY,
+  }) {
+    final sheet = enemiesSheet;
+    if (sheet == null) return false;
+    final src = Rect.fromLTWH(
+      index * WonderEnemySpriteIndex.tileSize,
+      0,
+      WonderEnemySpriteIndex.tileSize,
+      WonderEnemySpriteIndex.tileSize,
+    );
+    final dst = Rect.fromCenter(
+      center: Offset.zero,
+      width: drawSize,
+      height: drawSize,
+    );
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(scaleX, scaleY);
+    canvas.drawImageRect(
+      sheet,
+      src,
+      dst,
+      Paint()..filterQuality = FilterQuality.none,
+    );
+    canvas.restore();
+    return true;
   }
 
   void _drawCharacterFrame(

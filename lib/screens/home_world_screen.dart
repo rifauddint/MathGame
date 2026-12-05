@@ -10,6 +10,7 @@ import '../widgets/isometric_world_canvas.dart';
 import '../widgets/pin_dialog.dart';
 import 'gameplay_screen.dart';
 import 'parent_dashboard_screen.dart';
+import 'time_attack_screen.dart';
 import 'trophy_room_screen.dart';
 import 'wonder_adventure_screen.dart';
 
@@ -88,6 +89,11 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
                     current: state.todayQuestionsCount,
                     goal: state.settings.dailyGoalQuestions,
                     streak: state.currentStreakDays,
+                    highScore: state.timeAttackHighScore,
+                    onOpenTimeAttack: () {
+                      SoundService.instance.playTap();
+                      _openTimeAttack(context);
+                    },
                   );
 
                   if (isWide) {
@@ -419,6 +425,14 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
     );
   }
 
+  void _openTimeAttack(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TimeAttackScreen(appState: widget.appState),
+      ),
+    );
+  }
+
   Future<void> _openParentMode(BuildContext context) async {
     final ok = await ParentPinDialog.show(
       context,
@@ -439,81 +453,134 @@ class _DailyGoalStrip extends StatelessWidget {
     required this.current,
     required this.goal,
     required this.streak,
+    required this.highScore,
+    required this.onOpenTimeAttack,
   });
 
   final int current;
   final int goal;
   final int streak;
+  final int highScore;
+  final VoidCallback onOpenTimeAttack;
 
   @override
   Widget build(BuildContext context) {
     final progress = (current / (goal == 0 ? 1 : goal)).clamp(0.0, 1.0);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
+        color: Colors.white.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.bolt_rounded, color: AppTheme.amber, size: 18),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Row(
+            children: [
+              const Icon(Icons.bolt_rounded, color: AppTheme.amber, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Flexible(
-                      child: Text(
-                        'Misi Harian',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.inkDark,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Flexible(
+                          child: Text(
+                            'Misi Harian',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.inkDark,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '$current/$goal',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.oceanMid,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '$current/$goal',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.oceanMid,
+                    const SizedBox(height: 3),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 6,
+                        backgroundColor: const Color(0xFFE2E8F0),
+                        valueColor:
+                            const AlwaysStoppedAnimation(AppTheme.emerald),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 6,
-                    backgroundColor: const Color(0xFFE2E8F0),
-                    valueColor: const AlwaysStoppedAnimation(AppTheme.emerald),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.coral.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '🔥 $streak hr',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.coral,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppTheme.coral.withValues(alpha: 0.14),
+          const SizedBox(height: 7),
+          Material(
+            color: const Color(0xFF4F46E5),
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
               borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '🔥 $streak hr',
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.coral,
+              onTap: onOpenTimeAttack,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.bolt_rounded,
+                      color: Color(0xFFFDE047),
+                      size: 16,
+                    ),
+                    const SizedBox(width: 5),
+                    const Expanded(
+                      child: Text(
+                        'Kilat 60d',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      highScore > 0 ? 'Rekor: $highScore' : 'Adu Cepat →',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFFDE047),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

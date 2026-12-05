@@ -11,6 +11,10 @@ class AppState extends ChangeNotifier {
   static const _sessionsKey = 'math_island_sessions_v1';
   static const _stageStarsKey = 'math_island_stage_stars_v1';
   static const _wonderCoinsKey = 'math_island_wonder_coins_v1';
+  static const _spentCoinsKey = 'math_island_spent_coins_v1';
+  static const _ownedShopKey = 'math_island_owned_shop_v1';
+  static const _equippedTrailKey = 'math_island_equipped_trail_v1';
+  static const _timeAttackBestKey = 'math_island_time_attack_best_v1';
 
   GameSettings _settings = const GameSettings();
   List<SessionRecord> _sessions = [];
@@ -18,11 +22,16 @@ class AppState extends ChangeNotifier {
   /// Maps `"$topicId:$stageNumber"` -> best stars (1..3)
   Map<String, int> _stageStars = {};
   int _wonderCoins = 0;
+  int _spentCoins = 0;
+  Set<String> _ownedShopIds = {};
+  String _equippedTrailId = 'none';
+  int _timeAttackHighScore = 0;
   bool _loaded = false;
 
   GameSettings get settings => _settings;
   List<SessionRecord> get sessions => List.unmodifiable(_sessions);
   bool get isLoaded => _loaded;
+  bool ownsShopItem(String id) => _ownedShopIds.contains(id);
 
   GradeLevel get activeGrade =>
       CurriculumRegistry.getGrade(_settings.activeGradeId);
@@ -77,6 +86,10 @@ class AppState extends ChangeNotifier {
 
     SoundService.instance.enabled = _settings.soundEnabled;
     _wonderCoins = prefs.getInt(_wonderCoinsKey) ?? 0;
+    _spentCoins = prefs.getInt(_spentCoinsKey) ?? 0;
+    _ownedShopIds = Set<String>.from(prefs.getStringList(_ownedShopKey) ?? const []);
+    _equippedTrailId = prefs.getString(_equippedTrailKey) ?? 'none';
+    _timeAttackHighScore = prefs.getInt(_timeAttackBestKey) ?? 0;
     _loaded = true;
     notifyListeners();
   }
@@ -90,6 +103,10 @@ class AppState extends ChangeNotifier {
     );
     await prefs.setString(_stageStarsKey, jsonEncode(_stageStars));
     await prefs.setInt(_wonderCoinsKey, _wonderCoins);
+    await prefs.setInt(_spentCoinsKey, _spentCoins);
+    await prefs.setStringList(_ownedShopKey, _ownedShopIds.toList());
+    await prefs.setString(_equippedTrailKey, _equippedTrailId);
+    await prefs.setInt(_timeAttackBestKey, _timeAttackHighScore);
   }
 
   // ---------------------------------------------------------------------------
@@ -118,8 +135,14 @@ class AppState extends ChangeNotifier {
       _stageStars.values.fold(0, (sum, value) => sum + value);
 
   int get wonderCoins => _wonderCoins;
+  int get spentCoins => _spentCoins;
+  Set<String> get ownedShopIds => Set.unmodifiable(_ownedShopIds);
+  String get equippedTrailId => _equippedTrailId;
+  int get timeAttackHighScore => _timeAttackHighScore;
 
-  int get totalCoins => totalStars * 25 + _sessions.length * 10 + _wonderCoins;
+  int get totalCoins =>
+      (totalStars * 25 + _sessions.length * 10 + _wonderCoins - _spentCoins)
+          .clamp(0, 999999);
 
   int get totalQuestionsAnswered =>
       _sessions.fold(0, (sum, s) => sum + s.totalQuestions);
@@ -330,10 +353,47 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
+  Future<bool> purchaseShopItem(String itemId, int cost) async {
+    if (_ownedShopIds.contains(itemId)) {
+      await equipTrail(itemId);
+      return true;
+    }
+    if (totalCoins < cost) return false;
+    _spentCoins += cost;
+    _ownedShopIds.add(itemId);
+    _equippedTrailId = itemId;
+    notifyListeners();
+    await _persist();
+    return true;
+  }
+
+  Future<void> equipTrail(String trailId) async {
+    if (trailId != 'none' && !_ownedShopIds.contains(trailId)) return;
+    _equippedTrailId = trailId;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> recordTimeAttack({
+    required int score,
+    required int coinsEarned,
+  }) async {
+    if (score > _timeAttackHighScore) {
+      _timeAttackHighScore = score;
+    }
+    _wonderCoins += coinsEarned;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> resetProgress() async {
     _sessions = [];
     _stageStars = {};
     _wonderCoins = 0;
+    _spentCoins = 0;
+    _ownedShopIds = {};
+    _equippedTrailId = 'none';
+    _timeAttackHighScore = 0;
     notifyListeners();
     await _persist();
   }

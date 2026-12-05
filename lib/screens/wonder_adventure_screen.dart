@@ -62,7 +62,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   ui.Image? _gateArchImg;
   ui.Image? _grassTreeImg;
   ui.Image? _cloudPlatformImg;
+  ui.Image? _enemiesSheet;
   bool _assetsReady = false;
+  double _trailSpawnTimer = 0;
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
   final Set<LogicalKeyboardKey> _heldKeys = {};
   final Map<int, double> _gateOpenProgress = {};
@@ -193,6 +195,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       loadImg('assets/sprites/gate_arch.png'),
       loadImg('assets/sprites/grass_tree.png'),
       loadImg('assets/sprites/cloud_platform.png'),
+      loadImg('assets/sprites/enemies_spritesheet.png'),
     ]);
 
     if (!mounted) {
@@ -212,6 +215,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _gateArchImg = loaded[6];
       _grassTreeImg = loaded[7];
       _cloudPlatformImg = loaded[8];
+      _enemiesSheet = loaded[9];
       _assetsReady = true;
     });
   }
@@ -232,6 +236,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _gateArchImg?.dispose();
     _grassTreeImg?.dispose();
     _cloudPlatformImg?.dispose();
+    _enemiesSheet?.dispose();
     super.dispose();
   }
 
@@ -811,6 +816,51 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       if (pop.life <= 0) _popups.removeAt(i);
     }
 
+    // 9.5 Equipped Coin Shop hero trail particles!
+    final trailId = widget.appState.equippedTrailId;
+    if (trailId != 'none' && (_heroVx.abs() > 35 || !_isGrounded)) {
+      _trailSpawnTimer -= dt;
+      if (_trailSpawnTimer <= 0) {
+        _trailSpawnTimer = 0.055;
+        final trailColors = switch (trailId) {
+          'star_trail' => const [
+              Color(0xFFFDE047),
+              Color(0xFFF59E0B),
+              Colors.white,
+            ],
+          'rainbow_trail' => const [
+              Color(0xFFEF4444),
+              Color(0xFFF59E0B),
+              Color(0xFF10B981),
+              Color(0xFF38BDF8),
+              Color(0xFFA855F7),
+            ],
+          'ice_trail' => const [
+              Color(0xFF67E8F9),
+              Color(0xFF06B6D4),
+              Color(0xFFE0F2FE),
+            ],
+          'crown_aura' => const [
+              Color(0xFFFDE047),
+              Color(0xFFA855F7),
+              Colors.white,
+            ],
+          _ => const [Color(0xFFFDE047)],
+        };
+        _particles.add(
+          WonderParticle(
+            x: _heroX + (_facingRight ? -18 : 18) + (_rng.nextDouble() - 0.5) * 10,
+            y: _heroY + 14 + _rng.nextDouble() * 24,
+            vx: -_heroVx * 0.2 + (_rng.nextDouble() - 0.5) * 30,
+            vy: 20 + _rng.nextDouble() * 45,
+            color: trailColors[_rng.nextInt(trailColors.length)],
+            size: 3.5 + _rng.nextDouble() * 3.5,
+            life: 0.36 + _rng.nextDouble() * 0.22,
+          ),
+        );
+      }
+    }
+
     // 10. Butter-smooth exponential look-ahead camera follow
     final lookAhead = _facingRight ? 55.0 : -35.0;
     final desiredCamera = (_heroX - 180 + lookAhead).clamp(0.0, _goalX - 160);
@@ -1050,6 +1100,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 gateArchImg: _gateArchImg,
                                 grassTreeImg: _grassTreeImg,
                                 cloudPlatformImg: _cloudPlatformImg,
+                                enemiesSheet: _enemiesSheet,
+                                equippedTrailId:
+                                    widget.appState.equippedTrailId,
                                 biome: _biome,
                                 characterIndex:
                                     widget.appState.settings.avatarIndex,
