@@ -21,6 +21,7 @@ class _TrophyRoomScreenState extends State<TrophyRoomScreen> {
     (ShopCategory.gear, '🎩 Aksesoris'),
     (ShopCategory.pet, '🐾 Pet'),
     (ShopCategory.furniture, '🛋️ Kamar'),
+    (ShopCategory.roomTheme, '🖼️ Tema'),
     (ShopCategory.badge, '🪂 Badge'),
     (ShopCategory.trail, '✨ Jejak'),
   ];
@@ -32,6 +33,7 @@ class _TrophyRoomScreenState extends State<TrophyRoomScreen> {
       ShopCategory.pet => state.equippedPetId == item.id,
       ShopCategory.furniture => state.isFurniturePlaced(item.id),
       ShopCategory.badge => state.equippedBadgeId == item.id,
+      ShopCategory.roomTheme => state.equippedRoomThemeId == item.id,
     };
   }
 
@@ -52,6 +54,9 @@ class _TrophyRoomScreenState extends State<TrophyRoomScreen> {
         break;
       case ShopCategory.badge:
         await state.equipBadge(active ? 'none' : item.id);
+        break;
+      case ShopCategory.roomTheme:
+        await state.equipRoomTheme(active ? 'theme_treehouse' : item.id);
         break;
     }
   }

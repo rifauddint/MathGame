@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 
-enum ShopCategory { trail, gear, pet, furniture, badge }
+enum ShopCategory { trail, gear, pet, furniture, badge, roomTheme }
 
 class ShopItem {
   const ShopItem({
@@ -298,12 +298,42 @@ class ShopCatalog {
     ),
   ];
 
+  static const List<ShopItem> roomThemes = [
+    ShopItem(
+      id: 'theme_pirate',
+      category: ShopCategory.roomTheme,
+      title: 'Kabin Bajak Laut',
+      subtitle: 'Kamar kapal bajak laut kayu mahoni & jendela laut',
+      emoji: '🏴‍☠️',
+      price: 90,
+      accent: Color(0xFF92400E),
+    ),
+    ShopItem(
+      id: 'theme_space',
+      category: ShopCategory.roomTheme,
+      title: 'Kamar Luar Angkasa',
+      subtitle: 'Stasiun ruang angkasa dengan jendela galaksi bintang',
+      emoji: '🚀',
+      price: 130,
+      accent: Color(0xFF4F46E5),
+    ),
+  ];
+
+  static String roomBgAsset(String themeId) {
+    return switch (themeId) {
+      'theme_pirate' => 'assets/sprites/room_bg_pirate.png',
+      'theme_space' => 'assets/sprites/room_bg_space.png',
+      _ => 'assets/sprites/room_bg.png',
+    };
+  }
+
   static List<ShopItem> get all => [
         ...trails,
         ...gears,
         ...pets,
         ...furniture,
         ...badges,
+        ...roomThemes,
       ];
 
   static ShopItem? byId(String id) {
@@ -320,6 +350,7 @@ class ShopCatalog {
       ShopCategory.pet => pets,
       ShopCategory.furniture => furniture,
       ShopCategory.badge => badges,
+      ShopCategory.roomTheme => roomThemes,
     };
   }
 }

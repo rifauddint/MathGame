@@ -20,6 +20,8 @@ class AppState extends ChangeNotifier {
   static const _equippedPetKey = 'math_island_equipped_pet_v1';
   static const _equippedBadgeKey = 'math_island_equipped_badge_v1';
   static const _placedFurnitureKey = 'math_island_placed_furniture_v1';
+  static const _roomThemeKey = 'math_island_room_theme_v1';
+  static const _furniturePosKey = 'math_island_furniture_pos_v1';
   static const _dailyChestDateKey = 'math_island_daily_chest_date_v1';
   static const _mistakesKey = 'math_island_mistakes_v1';
   static const _timeAttackBestKey = 'math_island_time_attack_best_v1';
@@ -37,6 +39,8 @@ class AppState extends ChangeNotifier {
   String _equippedPetId = 'none';
   String _equippedBadgeId = 'none';
   Set<String> _placedFurnitureIds = {};
+  String _equippedRoomThemeId = 'theme_treehouse';
+  Map<String, List<double>> _furniturePositions = {};
   String _dailyChestClaimedDate = '';
   List<MistakeRecord> _mistakes = [];
   int _timeAttackHighScore = 0;
@@ -51,6 +55,9 @@ class AppState extends ChangeNotifier {
   String get equippedBadgeId => _equippedBadgeId;
   Set<String> get placedFurnitureIds => Set.unmodifiable(_placedFurnitureIds);
   bool isFurniturePlaced(String id) => _placedFurnitureIds.contains(id);
+  String get equippedRoomThemeId => _equippedRoomThemeId;
+  Map<String, List<double>> get furniturePositions =>
+      Map.unmodifiable(_furniturePositions);
   List<MistakeRecord> get mistakes => List.unmodifiable(_mistakes);
 
   String get _todayDateKey {
@@ -124,6 +131,21 @@ class AppState extends ChangeNotifier {
     _equippedBadgeId = prefs.getString(_equippedBadgeKey) ?? 'none';
     _placedFurnitureIds =
         Set<String>.from(prefs.getStringList(_placedFurnitureKey) ?? const []);
+    _equippedRoomThemeId = prefs.getString(_roomThemeKey) ?? 'theme_treehouse';
+    final posRaw = prefs.getString(_furniturePosKey);
+    if (posRaw != null) {
+      try {
+        final decoded = jsonDecode(posRaw) as Map<String, dynamic>;
+        _furniturePositions = decoded.map(
+          (k, v) => MapEntry(
+            k,
+            (v as List<dynamic>).map((n) => (n as num).toDouble()).toList(),
+          ),
+        );
+      } catch (_) {
+        _furniturePositions = {};
+      }
+    }
     _dailyChestClaimedDate = prefs.getString(_dailyChestDateKey) ?? '';
     final mistakesRaw = prefs.getString(_mistakesKey);
     if (mistakesRaw != null) {
@@ -157,6 +179,8 @@ class AppState extends ChangeNotifier {
     await prefs.setString(_equippedPetKey, _equippedPetId);
     await prefs.setString(_equippedBadgeKey, _equippedBadgeId);
     await prefs.setStringList(_placedFurnitureKey, _placedFurnitureIds.toList());
+    await prefs.setString(_roomThemeKey, _equippedRoomThemeId);
+    await prefs.setString(_furniturePosKey, jsonEncode(_furniturePositions));
     await prefs.setString(_dailyChestDateKey, _dailyChestClaimedDate);
     await prefs.setString(
       _mistakesKey,
@@ -439,7 +463,32 @@ class AppState extends ChangeNotifier {
       case ShopCategory.badge:
         _equippedBadgeId = itemId;
         break;
+      case ShopCategory.roomTheme:
+        _equippedRoomThemeId = itemId;
+        break;
     }
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> equipRoomTheme(String themeId) async {
+    if (themeId != 'theme_treehouse' && !_ownedShopIds.contains(themeId)) return;
+    _equippedRoomThemeId = themeId;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> setFurniturePosition(String furnId, double nx, double ny) async {
+    _furniturePositions[furnId] = [
+      nx.clamp(0.08, 0.92),
+      ny.clamp(0.76, 0.96),
+    ];
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> resetFurniturePositions() async {
+    _furniturePositions = {};
     notifyListeners();
     await _persist();
   }
@@ -549,6 +598,8 @@ class AppState extends ChangeNotifier {
     _equippedPetId = 'none';
     _equippedBadgeId = 'none';
     _placedFurnitureIds = {};
+    _equippedRoomThemeId = 'theme_treehouse';
+    _furniturePositions = {};
     _dailyChestClaimedDate = '';
     _mistakes = [];
     _timeAttackHighScore = 0;

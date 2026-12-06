@@ -11,7 +11,9 @@ import '../theme/app_theme.dart';
 import '../widgets/hero_gear_helper.dart';
 import 'trophy_room_screen.dart';
 
-/// Explorer's Customizable Pixel-Art Treehouse Room (Rumah Pohon Petualang).
+/// Explorer's Customizable Pixel-Art Treehouse Room with:
+/// - 3 Room Themes (Treehouse, Pirate Cabin, Space Station)
+/// - Direct Drag-and-Drop Furniture Arrangement with Y-depth sorting!
 class MyRoomScreen extends StatefulWidget {
   const MyRoomScreen({super.key, required this.appState});
 
@@ -23,16 +25,28 @@ class MyRoomScreen extends StatefulWidget {
 
 class _MyRoomScreenState extends State<MyRoomScreen>
     with SingleTickerProviderStateMixin {
+  static const Map<String, Offset> _defaultPositions = {
+    'furn_trophy_shelf': Offset(0.11, 0.80),
+    'furn_telescope': Offset(0.65, 0.81),
+    'furn_aquarium': Offset(0.88, 0.83),
+    'furn_rainbow_rug': Offset(0.50, 0.89),
+    'furn_hammock': Offset(0.16, 0.94),
+    'furn_crystal_plant': Offset(0.90, 0.95),
+  };
+
   late final Ticker _ticker;
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
   Duration _lastTick = Duration.zero;
   double _time = 0;
 
-  ui.Image? _roomBg;
+  final Map<String, ui.Image?> _roomBgs = {};
   ui.Image? _furnitureSheet;
   ui.Image? _heroSheet;
   ui.Image? _gearSheet;
   ui.Image? _petsSheet;
+
+  String? _draggingFurnId;
+  Offset? _dragPreviewPos;
 
   @override
   void initState() {
@@ -55,6 +69,8 @@ class _MyRoomScreenState extends State<MyRoomScreen>
     final char = MathCharacter.byIndex(widget.appState.settings.avatarIndex);
     final imgs = await Future.wait([
       loadImg('assets/sprites/room_bg.png'),
+      loadImg('assets/sprites/room_bg_pirate.png'),
+      loadImg('assets/sprites/room_bg_space.png'),
       loadImg('assets/sprites/room_furniture_spritesheet.png'),
       loadImg(char.spriteSheetAsset),
       loadImg('assets/sprites/hero_gear_spritesheet.png'),
@@ -67,11 +83,13 @@ class _MyRoomScreenState extends State<MyRoomScreen>
       return;
     }
     setState(() {
-      _roomBg = imgs[0];
-      _furnitureSheet = imgs[1];
-      _heroSheet = imgs[2];
-      _gearSheet = imgs[3];
-      _petsSheet = imgs[4];
+      _roomBgs['theme_treehouse'] = imgs[0];
+      _roomBgs['theme_pirate'] = imgs[1];
+      _roomBgs['theme_space'] = imgs[2];
+      _furnitureSheet = imgs[3];
+      _heroSheet = imgs[4];
+      _gearSheet = imgs[5];
+      _petsSheet = imgs[6];
     });
   }
 
@@ -90,12 +108,74 @@ class _MyRoomScreenState extends State<MyRoomScreen>
   void dispose() {
     _ticker.dispose();
     _paintTick.dispose();
-    _roomBg?.dispose();
+    for (final img in _roomBgs.values) {
+      img?.dispose();
+    }
     _furnitureSheet?.dispose();
     _heroSheet?.dispose();
     _gearSheet?.dispose();
     _petsSheet?.dispose();
     super.dispose();
+  }
+
+  Offset _posFor(AppState state, String furnId) {
+    if (_draggingFurnId == furnId && _dragPreviewPos != null) {
+      return _dragPreviewPos!;
+    }
+    final saved = state.furniturePositions[furnId];
+    if (saved != null && saved.length >= 2) {
+      return Offset(saved[0], saved[1]);
+    }
+    return _defaultPositions[furnId] ?? const Offset(0.5, 0.86);
+  }
+
+  void _onPanStart(DragStartDetails details, Size canvasSize) {
+    final state = widget.appState;
+    if (state.placedFurnitureIds.isEmpty) return;
+    final nx = (details.localPosition.dx / canvasSize.width).clamp(0.0, 1.0);
+    final ny = (details.localPosition.dy / canvasSize.height).clamp(0.0, 1.0);
+
+    String? bestId;
+    double bestDist = 0.14;
+    for (final id in state.placedFurnitureIds) {
+      final p = _posFor(state, id);
+      // Center of furniture is slightly above its floor foot point
+      final center = Offset(p.dx, p.dy - 0.07);
+      final d = (Offset(nx, ny) - center).distance;
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = id;
+      }
+    }
+    if (bestId != null) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _draggingFurnId = bestId;
+        _dragPreviewPos = _posFor(state, bestId!);
+      });
+    }
+  }
+
+  void _onPanUpdate(DragUpdateDetails details, Size canvasSize) {
+    if (_draggingFurnId == null) return;
+    final nx = (details.localPosition.dx / canvasSize.width).clamp(0.08, 0.92);
+    final ny = (details.localPosition.dy / canvasSize.height).clamp(0.76, 0.96);
+    setState(() {
+      _dragPreviewPos = Offset(nx, ny);
+    });
+  }
+
+  Future<void> _onPanEnd() async {
+    final id = _draggingFurnId;
+    final pos = _dragPreviewPos;
+    setState(() {
+      _draggingFurnId = null;
+      _dragPreviewPos = null;
+    });
+    if (id != null && pos != null) {
+      SoundService.instance.playTap();
+      await widget.appState.setFurniturePosition(id, pos.dx, pos.dy);
+    }
   }
 
   @override
@@ -104,10 +184,25 @@ class _MyRoomScreenState extends State<MyRoomScreen>
       listenable: widget.appState,
       builder: (context, _) {
         final state = widget.appState;
+        final activeBg =
+            _roomBgs[state.equippedRoomThemeId] ?? _roomBgs['theme_treehouse'];
+        final posMap = {
+          for (final id in state.placedFurnitureIds) id: _posFor(state, id),
+        };
+
         return Scaffold(
           appBar: AppBar(
             title: Text('Rumah ${state.settings.childName}'),
             actions: [
+              if (state.furniturePositions.isNotEmpty)
+                IconButton(
+                  onPressed: () {
+                    SoundService.instance.playTap();
+                    state.resetFurniturePositions();
+                  },
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  tooltip: 'Reset Tata Letak',
+                ),
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: TextButton.icon(
@@ -133,68 +228,118 @@ class _MyRoomScreenState extends State<MyRoomScreen>
               constraints: const BoxConstraints(maxWidth: 820),
               child: Column(
                 children: [
-                  // Live Animated Pixel-Art Treehouse Room Canvas
+                  // Live Interactive Pixel-Art Room Canvas (Supports Drag-and-Drop!)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(22),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: const Color(0xFF92400E),
-                              width: 3,
-                            ),
-                            borderRadius: BorderRadius.circular(22),
-                          ),
-                          child: AnimatedBuilder(
-                            animation: _paintTick,
-                            builder: (context, _) {
-                              return CustomPaint(
-                                painter: _MyRoomPainter(
-                                  roomBg: _roomBg,
-                                  furnitureSheet: _furnitureSheet,
-                                  heroSheet: _heroSheet,
-                                  gearSheet: _gearSheet,
-                                  petsSheet: _petsSheet,
-                                  placedFurnitureIds: state.placedFurnitureIds,
-                                  equippedGearId: state.equippedGearId,
-                                  equippedPetId: state.equippedPetId,
-                                  characterIndex: state.settings.avatarIndex,
-                                  time: _time,
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final sz = Size(c.maxWidth, c.maxHeight);
+                          return GestureDetector(
+                            onPanStart: (d) => _onPanStart(d, sz),
+                            onPanUpdate: (d) => _onPanUpdate(d, sz),
+                            onPanEnd: (_) => _onPanEnd(),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(22),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: _draggingFurnId != null
+                                        ? AppTheme.amber
+                                        : const Color(0xFF92400E),
+                                    width: 3,
+                                  ),
+                                  borderRadius: BorderRadius.circular(22),
                                 ),
-                              );
-                            },
-                          ),
-                        ),
+                                child: AnimatedBuilder(
+                                  animation: _paintTick,
+                                  builder: (context, _) {
+                                    return CustomPaint(
+                                      painter: _MyRoomPainter(
+                                        roomBg: activeBg,
+                                        roomThemeId: state.equippedRoomThemeId,
+                                        furnitureSheet: _furnitureSheet,
+                                        heroSheet: _heroSheet,
+                                        gearSheet: _gearSheet,
+                                        petsSheet: _petsSheet,
+                                        placedFurnitureIds:
+                                            state.placedFurnitureIds,
+                                        furniturePositions: posMap,
+                                        draggingFurnId: _draggingFurnId,
+                                        equippedGearId: state.equippedGearId,
+                                        equippedPetId: state.equippedPetId,
+                                        characterIndex:
+                                            state.settings.avatarIndex,
+                                        time: _time,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
 
-                  // Active Loadout Summary Strip
+                  // Hint strip for Drag & Drop + Theme Switcher
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
+                    child: Row(
                       children: [
-                        _pill(
-                          '🎩 ${ShopCatalog.byId(state.equippedGearId)?.title ?? "Tanpa Aksesoris"}',
-                          AppTheme.oceanMid,
-                        ),
-                        _pill(
-                          '🐾 ${ShopCatalog.byId(state.equippedPetId)?.title ?? "Belum Ada Pet"}',
-                          AppTheme.emerald,
-                        ),
-                        _pill(
-                          '🛋️ ${state.placedFurnitureIds.length}/${ShopCatalog.furniture.length} Perabot',
-                          AppTheme.amber,
+                        const Icon(Icons.touch_app_rounded,
+                            size: 14, color: AppTheme.oceanMid),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            _draggingFurnId != null
+                                ? 'Geser ke tempat yang diinginkan lalu lepas!'
+                                : 'Tip: Sentuh & geser langsung perabotan di gambar kamar!',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.oceanMid,
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
+
+                  // Room Theme Selector Row (Treehouse + Pirate + Space)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _themeChip(
+                            context,
+                            state,
+                            id: 'theme_treehouse',
+                            label: '🌴 Rumah Pohon',
+                            price: 0,
+                          ),
+                          for (final t in ShopCatalog.roomThemes) ...[
+                            const SizedBox(width: 8),
+                            _themeChip(
+                              context,
+                              state,
+                              id: t.id,
+                              label: '${t.emoji} ${t.title}',
+                              price: t.price,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
 
                   // Interactive Furniture Decorator List
                   Expanded(
@@ -207,14 +352,6 @@ class _MyRoomScreenState extends State<MyRoomScreen>
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
                             color: AppTheme.inkDark,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Beli perabotan dengan koin bintang lalu tap untuk memasang atau menyimpannya di kamarmu!',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.inkMuted,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -345,21 +482,52 @@ class _MyRoomScreenState extends State<MyRoomScreen>
     );
   }
 
-  Widget _pill(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        text,
+  Widget _themeChip(
+    BuildContext context,
+    AppState state, {
+    required String id,
+    required String label,
+    required int price,
+  }) {
+    final owned = price == 0 || state.ownsShopItem(id);
+    final active = state.equippedRoomThemeId == id;
+    return ActionChip(
+      backgroundColor: active
+          ? AppTheme.oceanMid
+          : owned
+              ? const Color(0xFFE0F2FE)
+              : const Color(0xFFF1F5F9),
+      label: Text(
+        active
+            ? '$label ✓'
+            : owned
+                ? label
+                : '$label (🪙 $price)',
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w800,
-          color: color,
+          color: active ? Colors.white : AppTheme.inkDark,
         ),
       ),
+      onPressed: () async {
+        if (owned) {
+          SoundService.instance.playTap();
+          await state.equipRoomTheme(id);
+        } else {
+          final ok = await state.purchaseShopItem(id, price);
+          if (ok) {
+            SoundService.instance.playCoin();
+          } else if (context.mounted) {
+            SoundService.instance.playWrong();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Koin belum cukup! Butuh $price koin.'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+        }
+      },
     );
   }
 }
@@ -367,11 +535,14 @@ class _MyRoomScreenState extends State<MyRoomScreen>
 class _MyRoomPainter extends CustomPainter {
   _MyRoomPainter({
     required this.roomBg,
+    required this.roomThemeId,
     required this.furnitureSheet,
     required this.heroSheet,
     required this.gearSheet,
     required this.petsSheet,
     required this.placedFurnitureIds,
+    required this.furniturePositions,
+    required this.draggingFurnId,
     required this.equippedGearId,
     required this.equippedPetId,
     required this.characterIndex,
@@ -379,18 +550,19 @@ class _MyRoomPainter extends CustomPainter {
   });
 
   final ui.Image? roomBg;
+  final String roomThemeId;
   final ui.Image? furnitureSheet;
   final ui.Image? heroSheet;
   final ui.Image? gearSheet;
   final ui.Image? petsSheet;
   final Set<String> placedFurnitureIds;
+  final Map<String, Offset> furniturePositions;
+  final String? draggingFurnId;
   final String equippedGearId;
   final String equippedPetId;
   final int characterIndex;
   final double time;
 
-  // Measured opaque bottom pixel (maxY / 64) for each furniture sprite in
-  // room_furniture_spritesheet.png so every piece sits FLUSH on the wood floor!
   static const List<double> _bottomFrac = [
     54.0 / 64.0, // 0: hammock
     57.0 / 64.0, // 1: aquarium
@@ -402,7 +574,7 @@ class _MyRoomPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Cozy Wooden Treehouse Backdrop (320x180)
+    // 1. Cozy Room Backdrop (Treehouse / Pirate Cabin / Space Station)
     if (roomBg != null) {
       canvas.drawImageRect(
         roomBg!,
@@ -424,55 +596,13 @@ class _MyRoomPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final unit = h * 0.28;
+    final heroFloorYNorm = 0.89;
 
-    // 2. BACK WALL LAYER (aligned flush along wall-floor seam at y = 0.78..0.82,
-    //    leaving the round ocean window & built-in plants completely unobstructed!)
-    if (placedFurnitureIds.contains('furn_trophy_shelf')) {
-      // Left wall alcove, cleanly grounded
-      _drawGroundedFurniture(
-        canvas,
-        idx: 3,
-        footCenter: Offset(w * 0.11, h * 0.80),
-        drawW: unit * 0.92,
-        drawH: unit * 0.98,
-        shadowW: unit * 0.78,
-      );
-    }
-    if (placedFurnitureIds.contains('furn_telescope')) {
-      // Right edge of round window, pointing out at the sunny island sky!
-      _drawGroundedFurniture(
-        canvas,
-        idx: 2,
-        footCenter: Offset(w * 0.65, h * 0.81),
-        drawW: unit * 0.80,
-        drawH: unit * 0.84,
-        shadowW: unit * 0.62,
-      );
-    }
-    if (placedFurnitureIds.contains('furn_aquarium')) {
-      // Right wooden wall with subtle cyan water glow on floor
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(w * 0.88, h * 0.83),
-          width: unit * 1.15,
-          height: unit * 0.32,
-        ),
-        Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.16),
-      );
-      _drawGroundedFurniture(
-        canvas,
-        idx: 1,
-        footCenter: Offset(w * 0.88, h * 0.83),
-        drawW: unit * 0.96,
-        drawH: unit * 0.94,
-        shadowW: unit * 0.82,
-      );
-    }
-
-    // 3. FLOOR RUG LAYER (perspective-foreshortened flat on the wood planks!)
+    // 2. Always draw Rainbow Rug flat on the floor FIRST so hero walks on top of it!
     if (placedFurnitureIds.contains('furn_rainbow_rug')) {
+      final rugPos = furniturePositions['furn_rainbow_rug'] ?? const Offset(0.50, 0.89);
       final rugRect = Rect.fromCenter(
-        center: Offset(w * 0.50, h * 0.89),
+        center: Offset(w * rugPos.dx, h * rugPos.dy),
         width: w * 0.36,
         height: h * 0.13,
       );
@@ -485,18 +615,40 @@ class _MyRoomPainter extends CustomPainter {
           furnitureSheet!,
           const Rect.fromLTWH(5 * 64.0, 0, 64, 64),
           rugRect,
+          Paint()..filterQuality = FilterQuality.none,
+        );
+      }
+      if (draggingFurnId == 'furn_rainbow_rug') {
+        canvas.drawOval(
+          rugRect.inflate(4),
           Paint()
-            ..filterQuality = FilterQuality.none
-            ..colorFilter = const ColorFilter.mode(
-              Color(0x18F59E0B),
-              BlendMode.srcATop,
-            ),
+            ..color = AppTheme.amber
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5,
         );
       }
     }
 
-    // 4. MIDGROUND STROLLING HERO + PIXEL-EXACT GEAR + PET FOLLOWER
-    final floorY = h * 0.89;
+    // Sort remaining placed furniture by Y coordinate so depth order is always natural!
+    final otherFurn = placedFurnitureIds
+        .where((id) => id != 'furn_rainbow_rug')
+        .toList()
+      ..sort((a, b) {
+        final ya = furniturePositions[a]?.dy ?? 0.85;
+        final yb = furniturePositions[b]?.dy ?? 0.85;
+        return ya.compareTo(yb);
+      });
+
+    // 3. Draw furniture BEHIND hero (y <= heroFloorYNorm)
+    for (final id in otherFurn) {
+      final pos = furniturePositions[id] ?? const Offset(0.5, 0.84);
+      if (pos.dy <= heroFloorYNorm) {
+        _drawFurnitureById(canvas, id, Offset(w * pos.dx, h * pos.dy), unit);
+      }
+    }
+
+    // 4. MIDGROUND STROLLING HERO + PIXEL-EXACT GEAR + CUTE GROUNDED PET
+    final floorY = h * heroFloorYNorm;
     final walkPhase = sin(time * 0.72);
     final heroX = w * 0.50 + walkPhase * (w * 0.18);
     final facingRight = cos(time * 0.72) >= 0;
@@ -505,7 +657,6 @@ class _MyRoomPainter extends CustomPainter {
     const bootPadFrac = 13.0 / 92.0;
     final heroCenterY = floorY - heroSize * (0.5 - bootPadFrac);
 
-    // Equipped Cute Pixel Pet Companion grounded 0px flush on wooden floor!
     final petItem = ShopCatalog.byId(equippedPetId);
     if (petItem != null &&
         petItem.category == ShopCategory.pet &&
@@ -544,7 +695,6 @@ class _MyRoomPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Hero contact shadow
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(heroX, floorY + 1),
@@ -560,7 +710,6 @@ class _MyRoomPainter extends CustomPainter {
     canvas.translate(heroX, heroCenterY);
     canvas.scale(dir, 1.0);
 
-    // Back gear (Jetpack / Crystal Wings) snugly behind character per-frame
     HeroGearRenderer.drawBackGear(
       canvas,
       gearSheet: gearSheet,
@@ -572,7 +721,6 @@ class _MyRoomPainter extends CustomPainter {
       frameIndex: heroWalkFrame,
     );
 
-    // Hero sprite (walk row = 1, 8 frames)
     if (heroSheet != null) {
       const cell = 92.0;
       canvas.drawImageRect(
@@ -583,7 +731,6 @@ class _MyRoomPainter extends CustomPainter {
       );
     }
 
-    // Head gear (Pirate Hat / Wizard Hat) locked pixel-for-pixel to head per-frame
     HeroGearRenderer.drawHeadGear(
       canvas,
       gearSheet: gearSheet,
@@ -595,81 +742,91 @@ class _MyRoomPainter extends CustomPainter {
     );
     canvas.restore();
 
-    // 5. FOREGROUND CORNER LAYER (adds cozy 2.5D room depth!)
-    if (placedFurnitureIds.contains('furn_hammock')) {
-      _drawGroundedFurniture(
-        canvas,
-        idx: 0,
-        footCenter: Offset(w * 0.16, h * 0.94),
-        drawW: unit * 1.18,
-        drawH: unit * 0.96,
-        shadowW: unit * 1.05,
-      );
+    // 5. Draw furniture IN FRONT OF hero (y > heroFloorYNorm)
+    for (final id in otherFurn) {
+      final pos = furniturePositions[id] ?? const Offset(0.5, 0.94);
+      if (pos.dy > heroFloorYNorm) {
+        _drawFurnitureById(canvas, id, Offset(w * pos.dx, h * pos.dy), unit);
+      }
     }
-    if (placedFurnitureIds.contains('furn_crystal_plant')) {
-      // Soft golden star glow around crystal plant
+  }
+
+  void _drawFurnitureById(
+    Canvas canvas,
+    String id,
+    Offset footCenter,
+    double unit,
+  ) {
+    final (int idx, double dw, double dh, double sw) = switch (id) {
+      'furn_hammock' => (0, unit * 1.18, unit * 0.96, unit * 1.05),
+      'furn_aquarium' => (1, unit * 0.96, unit * 0.94, unit * 0.82),
+      'furn_telescope' => (2, unit * 0.80, unit * 0.84, unit * 0.62),
+      'furn_trophy_shelf' => (3, unit * 0.92, unit * 0.98, unit * 0.78),
+      'furn_crystal_plant' => (4, unit * 0.78, unit * 0.82, unit * 0.56),
+      _ => (4, unit * 0.80, unit * 0.80, unit * 0.60),
+    };
+
+    if (id == 'furn_aquarium') {
+      canvas.drawOval(
+        Rect.fromCenter(center: footCenter, width: unit * 1.15, height: unit * 0.30),
+        Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.16),
+      );
+    } else if (id == 'furn_crystal_plant') {
       canvas.drawCircle(
-        Offset(w * 0.90, h * 0.85),
-        unit * 0.42,
+        Offset(footCenter.dx, footCenter.dy - dh * 0.45),
+        unit * 0.40,
         Paint()
           ..shader = ui.Gradient.radial(
-            Offset(w * 0.90, h * 0.85),
-            unit * 0.42,
+            Offset(footCenter.dx, footCenter.dy - dh * 0.45),
+            unit * 0.40,
             [
               const Color(0xFFFDE047).withValues(alpha: 0.28),
               Colors.transparent,
             ],
           ),
       );
-      _drawGroundedFurniture(
-        canvas,
-        idx: 4,
-        footCenter: Offset(w * 0.90, h * 0.95),
-        drawW: unit * 0.78,
-        drawH: unit * 0.82,
-        shadowW: unit * 0.56,
-      );
     }
-  }
 
-  /// Draws a furniture piece so its opaque bottom sits FLUSH at `footCenter.dy`,
-  /// complete with a warm ambient color harmony tint and oval floor shadow!
-  void _drawGroundedFurniture(
-    Canvas canvas, {
-    required int idx,
-    required Offset footCenter,
-    required double drawW,
-    required double drawH,
-    required double shadowW,
-  }) {
     final sheet = furnitureSheet;
     if (sheet == null) return;
 
-    // Grounded contact shadow on wooden planks
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(footCenter.dx, footCenter.dy + 1),
-        width: shadowW,
+        width: sw,
         height: 8.5,
       ),
       Paint()..color = Colors.black.withValues(alpha: 0.26),
     );
 
-    final bottomOffset = drawH * _bottomFrac[idx];
+    final bottomOffset = dh * _bottomFrac[idx];
     final top = footCenter.dy - bottomOffset;
-    final left = footCenter.dx - drawW * 0.5;
+    final left = footCenter.dx - dw * 0.5;
+    final dst = Rect.fromLTWH(left, top, dw, dh);
+
+    final ambientColor = roomThemeId == 'theme_space'
+        ? const Color(0x1438BDF8)
+        : const Color(0x14D97706);
 
     canvas.drawImageRect(
       sheet,
       Rect.fromLTWH(idx * 64.0, 0, 64, 64),
-      Rect.fromLTWH(left, top, drawW, drawH),
+      dst,
       Paint()
         ..filterQuality = FilterQuality.none
-        ..colorFilter = const ColorFilter.mode(
-          Color(0x14D97706), // subtle warm wood-room ambient blend
-          BlendMode.srcATop,
-        ),
+        ..colorFilter = ColorFilter.mode(ambientColor, BlendMode.srcATop),
     );
+
+    // Golden highlight border when actively dragging this furniture piece!
+    if (draggingFurnId == id) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(dst.inflate(3), const Radius.circular(8)),
+        Paint()
+          ..color = AppTheme.amber
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+    }
   }
 
   @override
