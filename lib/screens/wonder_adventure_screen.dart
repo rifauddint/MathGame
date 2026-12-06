@@ -1621,6 +1621,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       autofocus: true,
       onKeyEvent: _handleKeyEvent,
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: const Color(0xFF0EA5E9),
         body: SafeArea(
           child: Column(

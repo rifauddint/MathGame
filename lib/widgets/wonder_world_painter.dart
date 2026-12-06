@@ -655,8 +655,12 @@ class WonderWorldPainter extends CustomPainter {
     final bg = skyBg!;
     // Crop bottom 18px ground strip from 320x180 backdrop -> clean 320x162 sky + mountains!
     const src = Rect.fromLTWH(0, 0, 320, 162);
-    final bgH = groundY + 6.0;
-    final bgW = (bgH * (320.0 / 162.0)).roundToDouble();
+    // Lock horizontal tile width to a constant so opening/closing question panels,
+    // hints, or scratchpads NEVER causes parallax sky horizontal position jumps!
+    const bgW = 760.0;
+    final naturalH = bgW * (162.0 / 320.0);
+    final bgH = max(groundY + 8.0, naturalH);
+    final topY = (groundY + 6.0 - bgH).floorToDouble();
     final scrollX = (cameraX * 0.16).roundToDouble();
     final firstTile = (scrollX / bgW).floor() - 1;
     final count = (size.width / bgW).ceil() + 3;
@@ -691,7 +695,7 @@ class WonderWorldPainter extends CustomPainter {
       canvas.drawImageRect(
         bg,
         src,
-        Rect.fromLTWH(x, 0, bgW + 2.0, bgH),
+        Rect.fromLTWH(x, topY, bgW + 2.0, bgH),
         paint,
       );
     }
