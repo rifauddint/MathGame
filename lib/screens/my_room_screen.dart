@@ -58,7 +58,7 @@ class _MyRoomScreenState extends State<MyRoomScreen>
       loadImg('assets/sprites/room_furniture_spritesheet.png'),
       loadImg(char.spriteSheetAsset),
       loadImg('assets/sprites/hero_gear_spritesheet.png'),
-      loadImg('assets/sprites/pets_spritesheet.png'),
+      loadImg('assets/sprites/pets_anim_spritesheet.png'),
     ]);
     if (!mounted) {
       for (final img in imgs) {
@@ -505,15 +505,17 @@ class _MyRoomPainter extends CustomPainter {
     const bootPadFrac = 13.0 / 92.0;
     final heroCenterY = floorY - heroSize * (0.5 - bootPadFrac);
 
-    // Equipped Pixel Pet Companion following smoothly behind hero
+    // Equipped Animated Pixel Pet Companion following smoothly behind hero
     final petItem = ShopCatalog.byId(equippedPetId);
     if (petItem != null &&
         petItem.category == ShopCategory.pet &&
         petsSheet != null) {
+      final isAnimSheet = petsSheet!.height >= 192;
+      final petFrame = (time * 8.0).floor() % 4;
       final petX = heroX - dir * (heroSize * 0.62);
-      final petBounce = (sin(time * 8.5).abs()) * 4.5;
-      final petSize = heroSize * 0.52;
-      final petY = floorY - petSize * 0.40 - petBounce;
+      final petBounce = isAnimSheet ? 0.0 : (sin(time * 8.5).abs()) * 4.5;
+      final petSize = heroSize * 0.56;
+      final petY = floorY - petSize * 0.42 - petBounce;
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(petX, floorY + 1),
@@ -522,12 +524,15 @@ class _MyRoomPainter extends CustomPainter {
         ),
         Paint()..color = Colors.black.withValues(alpha: 0.22),
       );
+      final petSrc = isAnimSheet
+          ? Rect.fromLTWH(petFrame * 64.0, petItem.spriteIndex * 64.0, 64, 64)
+          : Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64);
       canvas.save();
       canvas.translate(petX, petY);
       canvas.scale(dir, 1.0);
       canvas.drawImageRect(
         petsSheet!,
-        Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64),
+        petSrc,
         Rect.fromCenter(center: Offset.zero, width: petSize, height: petSize),
         Paint()..filterQuality = FilterQuality.none,
       );
@@ -544,39 +549,44 @@ class _MyRoomPainter extends CustomPainter {
       Paint()..color = Colors.black.withValues(alpha: 0.28),
     );
 
+    final heroWalkFrame = (time * 9).floor() % 8;
+
     canvas.save();
     canvas.translate(heroX, heroCenterY);
     canvas.scale(dir, 1.0);
 
-    // Back gear (Jetpack / Crystal Wings) snugly behind character
+    // Back gear (Jetpack / Crystal Wings) snugly behind character per-frame
     HeroGearRenderer.drawBackGear(
       canvas,
       gearSheet: gearSheet,
       equippedGearId: equippedGearId,
       drawSize: heroSize,
       time: time,
+      characterIndex: characterIndex,
+      stateRow: 1,
+      frameIndex: heroWalkFrame,
     );
 
     // Hero sprite (walk row = 1, 8 frames)
     if (heroSheet != null) {
-      final frame = (time * 9).floor() % 8;
       const cell = 92.0;
       canvas.drawImageRect(
         heroSheet!,
-        Rect.fromLTWH(frame * cell, cell, cell, cell),
+        Rect.fromLTWH(heroWalkFrame * cell, cell, cell, cell),
         Rect.fromCenter(center: Offset.zero, width: heroSize, height: heroSize),
         Paint()..filterQuality = FilterQuality.none,
       );
     }
 
-    // Head gear (Pirate Hat / Wizard Hat) snugly seated on character's head
+    // Head gear (Pirate Hat / Wizard Hat) locked pixel-for-pixel to head per-frame
     HeroGearRenderer.drawHeadGear(
       canvas,
       gearSheet: gearSheet,
       equippedGearId: equippedGearId,
       drawSize: heroSize,
       characterIndex: characterIndex,
-      bobOffset: sin(time * 18).abs() * 1.4,
+      stateRow: 1,
+      frameIndex: heroWalkFrame,
     );
     canvas.restore();
 

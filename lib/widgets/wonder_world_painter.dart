@@ -2119,31 +2119,36 @@ class WonderWorldPainter extends CustomPainter {
     // All 3 unified 92x92 mannequin sheets share the exact same ~13px boot padding
     const bottomPadFraction = 13.0 / 92.0;
 
-    // 0. Draw Equipped Pixel Pet Companion following behind hero!
+    // 0. Draw Equipped Animated Pixel Pet Companion following behind hero!
     final petItem = ShopCatalog.byId(equippedPetId);
     if (petItem != null &&
         petItem.category == ShopCategory.pet &&
         petsSheet != null) {
       final px = petX - cameraX;
       if (px > -80 && px < size.width + 80) {
-        final petBob = (sin(time * 9.0).abs()) * 5.0;
+        final isAnimatedSheet = petsSheet!.height >= 192;
+        final petFrame = (time * 8.5).floor() % 4;
+        final petBob = isAnimatedSheet ? 0.0 : (sin(time * 9.0).abs()) * 5.0;
         final petSy = groundY - petY - 22 - petBob;
         final petDir = heroX >= petX ? 1.0 : -1.0;
         canvas.drawOval(
           Rect.fromCenter(
             center: Offset(px, groundY - petY + 2),
-            width: 28,
+            width: 30,
             height: 7,
           ),
           Paint()..color = Colors.black.withValues(alpha: 0.22),
         );
+        final srcRect = isAnimatedSheet
+            ? Rect.fromLTWH(petFrame * 64.0, petItem.spriteIndex * 64.0, 64, 64)
+            : Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64);
         canvas.save();
         canvas.translate(px, petSy);
         canvas.scale(petDir, 1.0);
         canvas.drawImageRect(
           petsSheet!,
-          Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64),
-          Rect.fromCenter(center: Offset.zero, width: 48, height: 48),
+          srcRect,
+          Rect.fromCenter(center: Offset.zero, width: 52, height: 52),
           Paint()..filterQuality = FilterQuality.none,
         );
         canvas.restore();
@@ -2226,11 +2231,18 @@ class WonderWorldPainter extends CustomPainter {
             ? (heroVy > 0 ? -0.06 * dirSign : 0.06 * dirSign)
             : 0.0);
 
+    final heroStateRow = switch (heroAnimState) {
+      HeroAnimState.idle => 0,
+      HeroAnimState.walk => 1,
+      HeroAnimState.jump => 2,
+      HeroAnimState.hurt => 3,
+    };
+
     canvas.save();
     canvas.translate(sx, sy);
     canvas.rotate(tilt);
 
-    // Back Gear (Jetpack / Crystal Wings) snugly anchored behind hero
+    // Back Gear (Jetpack / Crystal Wings) snugly anchored per-frame behind hero
     canvas.save();
     canvas.scale(dirSign * heroSquashX, heroSquashY);
     HeroGearRenderer.drawBackGear(
@@ -2239,6 +2251,9 @@ class WonderWorldPainter extends CustomPainter {
       equippedGearId: equippedGearId,
       drawSize: drawSize,
       time: time,
+      characterIndex: characterIndex,
+      stateRow: heroStateRow,
+      frameIndex: animFrame,
       isJumping: heroAnimState == HeroAnimState.jump,
     );
     canvas.restore();
@@ -2253,7 +2268,7 @@ class WonderWorldPainter extends CustomPainter {
       hurtFlash: isHurtFlashing,
     );
 
-    // Head Gear (Pirate Hat / Wizard Hat) snugly seated on character's head
+    // Head Gear (Pirate Hat / Wizard Hat) locked pixel-for-pixel to head per-frame!
     canvas.save();
     canvas.scale(dirSign * heroSquashX, heroSquashY);
     HeroGearRenderer.drawHeadGear(
@@ -2262,9 +2277,8 @@ class WonderWorldPainter extends CustomPainter {
       equippedGearId: equippedGearId,
       drawSize: drawSize,
       characterIndex: characterIndex,
-      bobOffset: heroAnimState == HeroAnimState.walk
-          ? sin(time * 16).abs() * 1.6
-          : 0.0,
+      stateRow: heroStateRow,
+      frameIndex: animFrame,
     );
     canvas.restore();
     canvas.restore();
