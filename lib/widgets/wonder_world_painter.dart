@@ -172,8 +172,8 @@ class WonderAnswerBlock {
 
 class WonderCoin {
   WonderCoin({required this.worldX, required this.worldY});
-  final double worldX;
-  final double worldY; // height above ground (positive upward)
+  double worldX;
+  double worldY; // height above ground (positive upward)
   bool collected = false;
 }
 
@@ -212,8 +212,8 @@ class WonderSlime {
 
 class WonderFlowerItem {
   WonderFlowerItem({required this.worldX, required this.worldY});
-  final double worldX;
-  final double worldY; // height above ground (positive upward)
+  double worldX;
+  double worldY; // height above ground (positive upward)
   bool collected = false;
 }
 
@@ -371,6 +371,8 @@ class WonderBossStar {
   bool collected;
 }
 
+enum ParticleShape { circle, star, diamond }
+
 class WonderParticle {
   WonderParticle({
     required this.x,
@@ -380,6 +382,8 @@ class WonderParticle {
     required this.color,
     required this.size,
     required this.life,
+    this.shape = ParticleShape.circle,
+    this.rotation = 0,
   });
 
   double x;
@@ -390,6 +394,8 @@ class WonderParticle {
   final double size;
   double life;
   final double maxLife = 0.75;
+  final ParticleShape shape;
+  double rotation;
 }
 
 class FloatingPopup {
@@ -431,7 +437,10 @@ class WonderWorldPainter extends CustomPainter {
     this.petY = 0,
     this.shieldActive = false,
     this.parachuteActive = false,
+    this.magnetActive = false,
+    this.dashActive = false,
     this.megaHeroActive = false,
+    this.heroTrailHistory = const [],
     required this.biome,
     required this.characterIndex,
     required this.heroAnimState,
@@ -502,7 +511,10 @@ class WonderWorldPainter extends CustomPainter {
   final double petY;
   final bool shieldActive;
   final bool parachuteActive;
+  final bool magnetActive;
+  final bool dashActive;
   final bool megaHeroActive;
+  final List<Offset> heroTrailHistory;
   final WonderBiomeTheme biome;
   final int characterIndex;
   final HeroAnimState heroAnimState;
@@ -2249,6 +2261,44 @@ class WonderWorldPainter extends CustomPainter {
             ? (heroVy > 0 ? -0.06 * dirSign : 0.06 * dirSign)
             : 0.0);
 
+    // Smooth 5-stripe Rainbow Ribbon Trail behind hero when rainbow_trail equipped!
+    if (equippedTrailId == 'rainbow_trail' && heroTrailHistory.length >= 2) {
+      _drawRainbowRibbon(canvas, groundY);
+    }
+
+    // Dash Boots speed lines when running fast!
+    if (dashActive && heroVx.abs() > 140) {
+      final lineDir = facingRight ? -1.0 : 1.0;
+      final dashPaint = Paint()
+        ..color = const Color(0xFFFDE047).withValues(alpha: 0.75)
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round;
+      for (int i = 0; i < 3; i++) {
+        final ly = sy - 14.0 + i * 14.0;
+        final len = 18.0 + ((time * 90 + i * 11) % 14.0);
+        final startX = sx + lineDir * (24.0 + i * 5.0);
+        canvas.drawLine(
+          Offset(startX, ly),
+          Offset(startX + lineDir * len, ly),
+          dashPaint,
+        );
+      }
+    }
+
+    // Magnet Badge inward pulsing rings when Magnet is equipped!
+    if (magnetActive) {
+      final pulse = 1.0 - ((time * 1.4) % 1.0); // shrinks inward toward hero!
+      final r = 24.0 + pulse * 44.0;
+      canvas.drawCircle(
+        Offset(sx, sy),
+        r,
+        Paint()
+          ..color = const Color(0xFFEF4444).withValues(alpha: (1.0 - pulse) * 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+    }
+
     final heroStateRow = switch (heroAnimState) {
       HeroAnimState.idle => 0,
       HeroAnimState.walk => 1,
@@ -2301,47 +2351,55 @@ class WonderWorldPainter extends CustomPainter {
     canvas.restore();
     canvas.restore();
 
-    // Bubble Shield Badge visual ring around hero
+    // Glossy Bubble Shield Badge with breathing pulse & curved specular highlight!
     if (shieldActive) {
-      final shieldR = drawSize * 0.52;
+      final pulse = 1.0 + sin(time * 5.0) * 0.03;
+      final shieldR = drawSize * 0.48 * pulse;
       canvas.drawCircle(
         Offset(sx, sy),
         shieldR,
-        Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.18),
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(sx - shieldR * 0.25, sy - shieldR * 0.25),
+            shieldR * 1.1,
+            [
+              Colors.white.withValues(alpha: 0.22),
+              const Color(0xFF38BDF8).withValues(alpha: 0.14),
+              const Color(0xFF8B5CF6).withValues(alpha: 0.28),
+            ],
+            const [0.0, 0.65, 1.0],
+          ),
       );
       canvas.drawCircle(
         Offset(sx, sy),
         shieldR,
         Paint()
-          ..color = const Color(0xFF67E8F9).withValues(alpha: 0.85)
+          ..color = const Color(0xFF67E8F9).withValues(alpha: 0.90)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6,
+          ..strokeWidth = 2.2,
+      );
+      // Curved glass reflection arc at top-right of bubble
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(sx, sy), radius: shieldR * 0.78),
+        -pi * 0.38,
+        pi * 0.28,
+        false,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.78)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..strokeCap = StrokeCap.round,
       );
     }
 
-    // Parachute Badge canopy when gliding downward!
+    // Crisp 2D Cartoon Parachute Canopy + 4 suspension cords attached to shoulders!
     if (parachuteActive) {
-      final paraTp = TextPainter(
-        text: const TextSpan(text: '🪂', style: TextStyle(fontSize: 28)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      paraTp.paint(canvas, Offset(sx - paraTp.width / 2, sy - drawSize * 0.72));
+      _drawCartoonParachute(canvas, sx, sy, drawSize);
     }
 
-    // Floating golden crown above hero when Crown Aura is equipped
+    // Crisp Vector Golden Crown with Ruby & Sapphire gems (replaces blurry emoji!)
     if (equippedTrailId == 'crown_aura') {
-      final crownBob = sin(time * 5.0) * 3.5;
-      final crownTp = TextPainter(
-        text: const TextSpan(
-          text: '👑',
-          style: TextStyle(fontSize: 18),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      crownTp.paint(
-        canvas,
-        Offset(sx - crownTp.width / 2, sy - 46 + crownBob),
-      );
+      _drawGoldenCrown(canvas, sx, sy - drawSize * 0.48 + sin(time * 5.0) * 3.0);
     }
   }
 
@@ -2432,16 +2490,182 @@ class WonderWorldPainter extends CustomPainter {
     );
   }
 
+  void _drawRainbowRibbon(Canvas canvas, double groundY) {
+    const stripeColors = [
+      Color(0xFFEF4444),
+      Color(0xFFF59E0B),
+      Color(0xFF22C55E),
+      Color(0xFF38BDF8),
+      Color(0xFFA855F7),
+    ];
+    final count = heroTrailHistory.length;
+    for (int s = 0; s < stripeColors.length; s++) {
+      final offsetY = (s - 2) * 4.2;
+      for (int i = 0; i < count - 1; i++) {
+        final t = (i + 1) / count;
+        final p1 = heroTrailHistory[i];
+        final p2 = heroTrailHistory[i + 1];
+        canvas.drawLine(
+          Offset(p1.dx - cameraX, groundY - p1.dy - 26 + offsetY),
+          Offset(p2.dx - cameraX, groundY - p2.dy - 26 + offsetY),
+          Paint()
+            ..color = stripeColors[s].withValues(alpha: t * 0.78)
+            ..strokeWidth = 3.8 * (0.4 + 0.6 * t)
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+    }
+  }
+
+  void _drawCartoonParachute(Canvas canvas, double sx, double sy, double drawSize) {
+    final sway = (heroVx / 320.0).clamp(-0.22, 0.22) + sin(time * 6.0) * 0.05;
+    final canopyW = drawSize * 0.82;
+    final canopyH = drawSize * 0.36;
+    final canopyY = sy - drawSize * 0.72;
+
+    canvas.save();
+    // Anchor rotation around hero's upper torso/shoulders
+    final shoulderY = sy - drawSize * 0.06;
+    canvas.translate(sx, shoulderY);
+    canvas.rotate(-sway);
+    canvas.translate(-sx, -shoulderY);
+
+    // 4 taut suspension cords connecting canopy rim directly to hero's shoulders
+    final cordPaint = Paint()
+      ..color = const Color(0xFF334155)
+      ..strokeWidth = 1.6;
+    final leftShoulder = Offset(sx - 9, shoulderY);
+    final rightShoulder = Offset(sx + 9, shoulderY);
+    canvas.drawLine(Offset(sx - canopyW * 0.44, canopyY + 4), leftShoulder, cordPaint);
+    canvas.drawLine(Offset(sx - canopyW * 0.16, canopyY + 3), leftShoulder, cordPaint);
+    canvas.drawLine(Offset(sx + canopyW * 0.16, canopyY + 3), rightShoulder, cordPaint);
+    canvas.drawLine(Offset(sx + canopyW * 0.44, canopyY + 4), rightShoulder, cordPaint);
+
+    // 3-panel dome canopy (Red - White - Gold)
+    final domeRect = Rect.fromCenter(
+      center: Offset(sx, canopyY + 4),
+      width: canopyW,
+      height: canopyH * 2,
+    );
+    canvas.drawArc(domeRect, pi, pi, true, Paint()..color = const Color(0xFFEF4444));
+    // Center cream-white panel
+    final midRect = Rect.fromCenter(
+      center: Offset(sx, canopyY + 4),
+      width: canopyW * 0.46,
+      height: canopyH * 2,
+    );
+    canvas.drawArc(midRect, pi, pi, true, Paint()..color = const Color(0xFFFEF9C3));
+    // Crisp dark outline & top finial button
+    canvas.drawArc(
+      domeRect,
+      pi,
+      pi,
+      true,
+      Paint()
+        ..color = const Color(0xFF1E293B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(
+      Offset(sx, canopyY + 4 - canopyH),
+      3.5,
+      Paint()..color = const Color(0xFFF59E0B),
+    );
+
+    // Subtle upward wind glide lines beside canopy
+    final windPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.65)
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    final wy = ((time * 45) % 14.0);
+    canvas.drawLine(
+      Offset(sx - canopyW * 0.56, canopyY + 12 - wy),
+      Offset(sx - canopyW * 0.56, canopyY + 2 - wy),
+      windPaint,
+    );
+    canvas.drawLine(
+      Offset(sx + canopyW * 0.56, canopyY + 16 - wy),
+      Offset(sx + canopyW * 0.56, canopyY + 6 - wy),
+      windPaint,
+    );
+    canvas.restore();
+  }
+
+  void _drawGoldenCrown(Canvas canvas, double cx, double cy) {
+    final path = Path()
+      ..moveTo(cx - 11, cy + 5)
+      ..lineTo(cx - 13, cy - 5)
+      ..lineTo(cx - 5, cy)
+      ..lineTo(cx, cy - 8)
+      ..lineTo(cx + 5, cy)
+      ..lineTo(cx + 13, cy - 5)
+      ..lineTo(cx + 11, cy + 5)
+      ..close();
+    canvas.drawPath(path, Paint()..color = const Color(0xFFFACC15));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF78350F)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeJoin = StrokeJoin.round,
+    );
+    // Center ruby & side sapphire jewels
+    canvas.drawCircle(Offset(cx, cy + 1), 2.3, Paint()..color = const Color(0xFFEF4444));
+    canvas.drawCircle(Offset(cx - 6.5, cy + 2), 1.6, Paint()..color = const Color(0xFF38BDF8));
+    canvas.drawCircle(Offset(cx + 6.5, cy + 2), 1.6, Paint()..color = const Color(0xFF38BDF8));
+  }
+
   void _drawParticlesAndPopups(Canvas canvas, Size size, double groundY) {
     for (final p in particles) {
       final sx = p.x - cameraX;
       final sy = groundY - p.y;
       final alpha = (p.life / p.maxLife).clamp(0.0, 1.0);
-      canvas.drawCircle(
-        Offset(sx, sy),
-        p.size * alpha,
-        Paint()..color = p.color.withValues(alpha: alpha),
-      );
+      final r = p.size * (0.45 + 0.55 * alpha);
+      final paint = Paint()..color = p.color.withValues(alpha: alpha);
+
+      if (p.shape == ParticleShape.star) {
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(p.rotation + time * 4.0);
+        final star = Path();
+        for (int i = 0; i < 10; i++) {
+          final rad = i.isEven ? r * 1.45 : r * 0.62;
+          final ang = (i * pi / 5) - pi / 2;
+          final pt = Offset(cos(ang) * rad, sin(ang) * rad);
+          if (i == 0) {
+            star.moveTo(pt.dx, pt.dy);
+          } else {
+            star.lineTo(pt.dx, pt.dy);
+          }
+        }
+        star.close();
+        canvas.drawPath(star, paint);
+        canvas.drawCircle(Offset.zero, r * 0.35, Paint()..color = Colors.white.withValues(alpha: alpha));
+        canvas.restore();
+      } else if (p.shape == ParticleShape.diamond) {
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(p.rotation + time * 2.5);
+        final dia = Path()
+          ..moveTo(0, -r * 1.55)
+          ..lineTo(r * 0.85, 0)
+          ..lineTo(0, r * 1.55)
+          ..lineTo(-r * 0.85, 0)
+          ..close();
+        canvas.drawPath(dia, paint);
+        canvas.drawPath(
+          dia,
+          Paint()
+            ..color = Colors.white.withValues(alpha: alpha * 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1,
+        );
+        canvas.restore();
+      } else {
+        canvas.drawCircle(Offset(sx, sy), r, paint);
+      }
     }
 
     for (final pop in popups) {

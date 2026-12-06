@@ -67,6 +67,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   ui.Image? _petsSheet;
   bool _assetsReady = false;
   double _trailSpawnTimer = 0;
+  final List<Offset> _heroTrailHistory = [];
   double _petX = 48;
   double _petY = 0;
   bool _shieldReady = false;
@@ -823,13 +824,25 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _petX = ui.lerpDouble(_petX, petTargetX, petBlend)!;
     _petY = ui.lerpDouble(_petY, max(0.0, _heroY), petBlend)!;
 
-    // 5. Collect coins (with Magnet Badge pull!)
-    final collectRadiusSq = _hasMagnetBadge ? (150 * 150) : (38 * 38);
+    // 5. Collect coins (with smooth Magnet Badge physical pull!)
     for (final c in _coins) {
       if (c.collected) continue;
-      final dx = _heroX - c.worldX;
-      final dy = (_heroY + 34) - c.worldY;
-      if (dx * dx + dy * dy < collectRadiusSq) {
+      var dx = _heroX - c.worldX;
+      var dy = (_heroY + 34) - c.worldY;
+      var distSq = dx * dx + dy * dy;
+
+      // Magnet pulls nearby coins smoothly flying toward hero!
+      if (_hasMagnetBadge && distSq < 190 * 190 && distSq > 36 * 36) {
+        final dist = sqrt(distSq);
+        final pullSpeed = 480.0 * dt;
+        c.worldX += (dx / dist) * pullSpeed;
+        c.worldY += (dy / dist) * pullSpeed;
+        dx = _heroX - c.worldX;
+        dy = (_heroY + 34) - c.worldY;
+        distSq = dx * dx + dy * dy;
+      }
+
+      if (distSq < 38 * 38) {
         c.collected = true;
         final bonus = _wonderMode ? 2 : 1;
         _coinsEarned += bonus;
@@ -1031,12 +1044,23 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       if (pop.life <= 0) _popups.removeAt(i);
     }
 
-    // 9.5 Equipped Coin Shop hero trail particles!
+    // 9.5 Equipped Coin Shop hero trail (smooth ribbon history + shaped sparkles!)
     final trailId = widget.appState.equippedTrailId;
+    if (trailId == 'rainbow_trail') {
+      if (_heroVx.abs() > 20 || !_isGrounded) {
+        _heroTrailHistory.add(Offset(_heroX, _heroY));
+        if (_heroTrailHistory.length > 14) _heroTrailHistory.removeAt(0);
+      } else if (_heroTrailHistory.isNotEmpty) {
+        _heroTrailHistory.removeAt(0);
+      }
+    } else if (_heroTrailHistory.isNotEmpty) {
+      _heroTrailHistory.clear();
+    }
+
     if (trailId != 'none' && (_heroVx.abs() > 35 || !_isGrounded)) {
       _trailSpawnTimer -= dt;
       if (_trailSpawnTimer <= 0) {
-        _trailSpawnTimer = 0.055;
+        _trailSpawnTimer = trailId == 'rainbow_trail' ? 0.08 : 0.055;
         final trailColors = switch (trailId) {
           'star_trail' => const [
               Color(0xFFFDE047),
@@ -1062,15 +1086,22 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
             ],
           _ => const [Color(0xFFFDE047)],
         };
+        final shape = switch (trailId) {
+          'star_trail' || 'crown_aura' => ParticleShape.star,
+          'ice_trail' => ParticleShape.diamond,
+          _ => ParticleShape.star,
+        };
         _particles.add(
           WonderParticle(
             x: _heroX + (_facingRight ? -18 : 18) + (_rng.nextDouble() - 0.5) * 10,
             y: _heroY + 14 + _rng.nextDouble() * 24,
-            vx: -_heroVx * 0.2 + (_rng.nextDouble() - 0.5) * 30,
-            vy: 20 + _rng.nextDouble() * 45,
+            vx: -_heroVx * 0.18 + (_rng.nextDouble() - 0.5) * 24,
+            vy: 24 + _rng.nextDouble() * 40,
             color: trailColors[_rng.nextInt(trailColors.length)],
-            size: 3.5 + _rng.nextDouble() * 3.5,
-            life: 0.36 + _rng.nextDouble() * 0.22,
+            size: 4.5 + _rng.nextDouble() * 3.0,
+            life: 0.44 + _rng.nextDouble() * 0.24,
+            shape: shape,
+            rotation: _rng.nextDouble() * pi,
           ),
         );
       }
@@ -1622,7 +1653,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                     _jumpHeld &&
                                     _heroVy < -40 &&
                                     !_isGrounded,
+                                magnetActive: _hasMagnetBadge,
+                                dashActive: _hasDashBadge,
                                 megaHeroActive: _isMegaHero,
+                                heroTrailHistory: _heroTrailHistory,
                                 biome: _biome,
                                 characterIndex:
                                     widget.appState.settings.avatarIndex,
