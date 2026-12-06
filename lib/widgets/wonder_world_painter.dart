@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
+import '../models/shop_catalog.dart';
 
 /// Sprite sheet indices in `assets/sprites/wonder_spritesheet.png` (320x64, 5x64).
 class WonderSpriteIndex {
@@ -333,6 +334,9 @@ class WonderSpike {
   final double width;
 }
 
+/// 3 surprise Wonder Flower modes (Mario Wonder style!).
+enum WonderEffectType { moonGravity, coinRain, megaHero }
+
 /// Interactive Stage 5 Boss state machine phases.
 enum BossPhase { waiting, patrol, telegraph, slam, stunned, defeated }
 
@@ -417,7 +421,16 @@ class WonderWorldPainter extends CustomPainter {
     required this.grassTreeImg,
     required this.cloudPlatformImg,
     this.enemiesSheet,
+    this.heroGearSheet,
+    this.petsSheet,
     this.equippedTrailId = 'none',
+    this.equippedGearId = 'none',
+    this.equippedPetId = 'none',
+    this.petX = 0,
+    this.petY = 0,
+    this.shieldActive = false,
+    this.parachuteActive = false,
+    this.megaHeroActive = false,
     required this.biome,
     required this.characterIndex,
     required this.heroAnimState,
@@ -479,7 +492,16 @@ class WonderWorldPainter extends CustomPainter {
   final ui.Image? grassTreeImg;
   final ui.Image? cloudPlatformImg;
   final ui.Image? enemiesSheet;
+  final ui.Image? heroGearSheet;
+  final ui.Image? petsSheet;
   final String equippedTrailId;
+  final String equippedGearId;
+  final String equippedPetId;
+  final double petX;
+  final double petY;
+  final bool shieldActive;
+  final bool parachuteActive;
+  final bool megaHeroActive;
   final WonderBiomeTheme biome;
   final int characterIndex;
   final HeroAnimState heroAnimState;
@@ -2092,9 +2114,40 @@ class WonderWorldPainter extends CustomPainter {
 
   void _drawHero(Canvas canvas, Size size, double groundY) {
     final sx = heroX - cameraX;
-    const drawSize = 86.0;
+    final drawSize = megaHeroActive ? 116.0 : 86.0;
     // All 3 unified 92x92 mannequin sheets share the exact same ~13px boot padding
     const bottomPadFraction = 13.0 / 92.0;
+
+    // 0. Draw Equipped Pixel Pet Companion following behind hero!
+    final petItem = ShopCatalog.byId(equippedPetId);
+    if (petItem != null &&
+        petItem.category == ShopCategory.pet &&
+        petsSheet != null) {
+      final px = petX - cameraX;
+      if (px > -80 && px < size.width + 80) {
+        final petBob = (sin(time * 9.0).abs()) * 5.0;
+        final petSy = groundY - petY - 22 - petBob;
+        final petDir = heroX >= petX ? 1.0 : -1.0;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(px, groundY - petY + 2),
+            width: 28,
+            height: 7,
+          ),
+          Paint()..color = Colors.black.withValues(alpha: 0.22),
+        );
+        canvas.save();
+        canvas.translate(px, petSy);
+        canvas.scale(petDir, 1.0);
+        canvas.drawImageRect(
+          petsSheet!,
+          Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64),
+          Rect.fromCenter(center: Offset.zero, width: 48, height: 48),
+          Paint()..filterQuality = FilterQuality.none,
+        );
+        canvas.restore();
+      }
+    }
 
     // Surface directly beneath hero's feet (platform top or ground)
     double surfaceBelowY = 0.0;
@@ -2113,7 +2166,7 @@ class WonderWorldPainter extends CustomPainter {
     final heightAboveSurface = (heroY - surfaceBelowY).clamp(0.0, 260.0);
 
     // Center Y adjusted for sprite bottom padding so boots touch feetScreenY with 0px gap
-    const bootOffsetFromCenter = drawSize * (0.5 - bottomPadFraction);
+    final bootOffsetFromCenter = drawSize * (0.5 - bottomPadFraction);
     final sy = feetScreenY - bootOffsetFromCenter;
 
     // Surface-aware contact shadow (sits on the platform when standing on a platform!)
@@ -2121,7 +2174,7 @@ class WonderWorldPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(sx, shadowSurfaceY),
-        width: 40 * shadowFactor,
+        width: (megaHeroActive ? 54 : 40) * shadowFactor,
         height: 9 * shadowFactor,
       ),
       Paint()..color = Colors.black.withValues(alpha: 0.30 * shadowFactor),
@@ -2172,9 +2225,32 @@ class WonderWorldPainter extends CustomPainter {
             ? (heroVy > 0 ? -0.06 * dirSign : 0.06 * dirSign)
             : 0.0);
 
+    final gearItem = ShopCatalog.byId(equippedGearId);
+
     canvas.save();
     canvas.translate(sx, sy);
     canvas.rotate(tilt);
+
+    // Back Gear (Jetpack / Crystal Wings) behind hero
+    if (gearItem != null &&
+        gearItem.category == ShopCategory.gear &&
+        !gearItem.isHeadGear &&
+        heroGearSheet != null) {
+      canvas.save();
+      canvas.scale(dirSign * heroSquashX, heroSquashY);
+      canvas.drawImageRect(
+        heroGearSheet!,
+        Rect.fromLTWH(gearItem.spriteIndex * 64.0, 0, 64, 64),
+        Rect.fromCenter(
+          center: Offset(-drawSize * 0.22, drawSize * 0.04),
+          width: drawSize * 0.54,
+          height: drawSize * 0.54,
+        ),
+        Paint()..filterQuality = FilterQuality.none,
+      );
+      canvas.restore();
+    }
+
     _drawCharacterFrame(
       canvas,
       state: heroAnimState,
@@ -2184,7 +2260,54 @@ class WonderWorldPainter extends CustomPainter {
       scaleY: heroSquashY,
       hurtFlash: isHurtFlashing,
     );
+
+    // Head Gear (Pirate Hat / Wizard Hat) on top of hero's head
+    if (gearItem != null &&
+        gearItem.category == ShopCategory.gear &&
+        gearItem.isHeadGear &&
+        heroGearSheet != null) {
+      canvas.save();
+      canvas.scale(dirSign * heroSquashX, heroSquashY);
+      canvas.drawImageRect(
+        heroGearSheet!,
+        Rect.fromLTWH(gearItem.spriteIndex * 64.0, 0, 64, 64),
+        Rect.fromCenter(
+          center: Offset(2, -drawSize * 0.36),
+          width: drawSize * 0.52,
+          height: drawSize * 0.52,
+        ),
+        Paint()..filterQuality = FilterQuality.none,
+      );
+      canvas.restore();
+    }
     canvas.restore();
+
+    // Bubble Shield Badge visual ring around hero
+    if (shieldActive) {
+      final shieldR = drawSize * 0.52;
+      canvas.drawCircle(
+        Offset(sx, sy),
+        shieldR,
+        Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.18),
+      );
+      canvas.drawCircle(
+        Offset(sx, sy),
+        shieldR,
+        Paint()
+          ..color = const Color(0xFF67E8F9).withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6,
+      );
+    }
+
+    // Parachute Badge canopy when gliding downward!
+    if (parachuteActive) {
+      final paraTp = TextPainter(
+        text: const TextSpan(text: '🪂', style: TextStyle(fontSize: 28)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      paraTp.paint(canvas, Offset(sx - paraTp.width / 2, sy - drawSize * 0.72));
+    }
 
     // Floating golden crown above hero when Crown Aura is equipped
     if (equippedTrailId == 'crown_aura') {

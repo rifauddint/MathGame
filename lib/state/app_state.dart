@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/curriculum_registry.dart';
 import '../models/curriculum.dart';
 import '../models/progress.dart';
+import '../models/question.dart';
+import '../models/shop_catalog.dart';
 import '../services/sound_service.dart';
 
 class AppState extends ChangeNotifier {
@@ -14,6 +16,12 @@ class AppState extends ChangeNotifier {
   static const _spentCoinsKey = 'math_island_spent_coins_v1';
   static const _ownedShopKey = 'math_island_owned_shop_v1';
   static const _equippedTrailKey = 'math_island_equipped_trail_v1';
+  static const _equippedGearKey = 'math_island_equipped_gear_v1';
+  static const _equippedPetKey = 'math_island_equipped_pet_v1';
+  static const _equippedBadgeKey = 'math_island_equipped_badge_v1';
+  static const _placedFurnitureKey = 'math_island_placed_furniture_v1';
+  static const _dailyChestDateKey = 'math_island_daily_chest_date_v1';
+  static const _mistakesKey = 'math_island_mistakes_v1';
   static const _timeAttackBestKey = 'math_island_time_attack_best_v1';
 
   GameSettings _settings = const GameSettings();
@@ -25,6 +33,12 @@ class AppState extends ChangeNotifier {
   int _spentCoins = 0;
   Set<String> _ownedShopIds = {};
   String _equippedTrailId = 'none';
+  String _equippedGearId = 'none';
+  String _equippedPetId = 'none';
+  String _equippedBadgeId = 'none';
+  Set<String> _placedFurnitureIds = {};
+  String _dailyChestClaimedDate = '';
+  List<MistakeRecord> _mistakes = [];
   int _timeAttackHighScore = 0;
   bool _loaded = false;
 
@@ -32,6 +46,22 @@ class AppState extends ChangeNotifier {
   List<SessionRecord> get sessions => List.unmodifiable(_sessions);
   bool get isLoaded => _loaded;
   bool ownsShopItem(String id) => _ownedShopIds.contains(id);
+  String get equippedGearId => _equippedGearId;
+  String get equippedPetId => _equippedPetId;
+  String get equippedBadgeId => _equippedBadgeId;
+  Set<String> get placedFurnitureIds => Set.unmodifiable(_placedFurnitureIds);
+  bool isFurniturePlaced(String id) => _placedFurnitureIds.contains(id);
+  List<MistakeRecord> get mistakes => List.unmodifiable(_mistakes);
+
+  String get _todayDateKey {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  bool get dailyChestClaimedToday => _dailyChestClaimedDate == _todayDateKey;
+  bool get canClaimDailyChest =>
+      todayQuestionsCount >= _settings.dailyGoalQuestions &&
+      !dailyChestClaimedToday;
 
   GradeLevel get activeGrade =>
       CurriculumRegistry.getGrade(_settings.activeGradeId);
@@ -89,6 +119,23 @@ class AppState extends ChangeNotifier {
     _spentCoins = prefs.getInt(_spentCoinsKey) ?? 0;
     _ownedShopIds = Set<String>.from(prefs.getStringList(_ownedShopKey) ?? const []);
     _equippedTrailId = prefs.getString(_equippedTrailKey) ?? 'none';
+    _equippedGearId = prefs.getString(_equippedGearKey) ?? 'none';
+    _equippedPetId = prefs.getString(_equippedPetKey) ?? 'none';
+    _equippedBadgeId = prefs.getString(_equippedBadgeKey) ?? 'none';
+    _placedFurnitureIds =
+        Set<String>.from(prefs.getStringList(_placedFurnitureKey) ?? const []);
+    _dailyChestClaimedDate = prefs.getString(_dailyChestDateKey) ?? '';
+    final mistakesRaw = prefs.getString(_mistakesKey);
+    if (mistakesRaw != null) {
+      try {
+        final list = jsonDecode(mistakesRaw) as List<dynamic>;
+        _mistakes = list
+            .map((e) => MistakeRecord.fromJson(e as Map<String, dynamic>))
+            .toList();
+      } catch (_) {
+        _mistakes = [];
+      }
+    }
     _timeAttackHighScore = prefs.getInt(_timeAttackBestKey) ?? 0;
     _loaded = true;
     notifyListeners();
@@ -106,6 +153,15 @@ class AppState extends ChangeNotifier {
     await prefs.setInt(_spentCoinsKey, _spentCoins);
     await prefs.setStringList(_ownedShopKey, _ownedShopIds.toList());
     await prefs.setString(_equippedTrailKey, _equippedTrailId);
+    await prefs.setString(_equippedGearKey, _equippedGearId);
+    await prefs.setString(_equippedPetKey, _equippedPetId);
+    await prefs.setString(_equippedBadgeKey, _equippedBadgeId);
+    await prefs.setStringList(_placedFurnitureKey, _placedFurnitureIds.toList());
+    await prefs.setString(_dailyChestDateKey, _dailyChestClaimedDate);
+    await prefs.setString(
+      _mistakesKey,
+      jsonEncode(_mistakes.map((m) => m.toJson()).toList()),
+    );
     await prefs.setInt(_timeAttackBestKey, _timeAttackHighScore);
   }
 
@@ -354,17 +410,38 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> purchaseShopItem(String itemId, int cost) async {
+    final item = ShopCatalog.byId(itemId);
     if (_ownedShopIds.contains(itemId)) {
-      await equipTrail(itemId);
+      await _equipByCategory(itemId, item?.category ?? ShopCategory.trail);
       return true;
     }
     if (totalCoins < cost) return false;
     _spentCoins += cost;
     _ownedShopIds.add(itemId);
-    _equippedTrailId = itemId;
+    await _equipByCategory(itemId, item?.category ?? ShopCategory.trail);
+    return true;
+  }
+
+  Future<void> _equipByCategory(String itemId, ShopCategory category) async {
+    switch (category) {
+      case ShopCategory.trail:
+        _equippedTrailId = itemId;
+        break;
+      case ShopCategory.gear:
+        _equippedGearId = itemId;
+        break;
+      case ShopCategory.pet:
+        _equippedPetId = itemId;
+        break;
+      case ShopCategory.furniture:
+        _placedFurnitureIds.add(itemId);
+        break;
+      case ShopCategory.badge:
+        _equippedBadgeId = itemId;
+        break;
+    }
     notifyListeners();
     await _persist();
-    return true;
   }
 
   Future<void> equipTrail(String trailId) async {
@@ -372,6 +449,81 @@ class AppState extends ChangeNotifier {
     _equippedTrailId = trailId;
     notifyListeners();
     await _persist();
+  }
+
+  Future<void> equipGear(String gearId) async {
+    if (gearId != 'none' && !_ownedShopIds.contains(gearId)) return;
+    _equippedGearId = gearId;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> equipPet(String petId) async {
+    if (petId != 'none' && !_ownedShopIds.contains(petId)) return;
+    _equippedPetId = petId;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> equipBadge(String badgeId) async {
+    if (badgeId != 'none' && !_ownedShopIds.contains(badgeId)) return;
+    _equippedBadgeId = badgeId;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> toggleFurniturePlaced(String furnId) async {
+    if (!_ownedShopIds.contains(furnId)) return;
+    if (_placedFurnitureIds.contains(furnId)) {
+      _placedFurnitureIds.remove(furnId);
+    } else {
+      _placedFurnitureIds.add(furnId);
+    }
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<int> claimDailyChest() async {
+    if (!canClaimDailyChest) return 0;
+    const reward = 35;
+    _dailyChestClaimedDate = _todayDateKey;
+    _wonderCoins += reward;
+    notifyListeners();
+    await _persist();
+    return reward;
+  }
+
+  Future<void> recordMistake(MathQuestion q, {required String topicTitle}) async {
+    // Avoid duplicates by prompt
+    _mistakes.removeWhere((m) => m.prompt == q.prompt);
+    _mistakes.insert(
+      0,
+      MistakeRecord(
+        id: q.id,
+        topicId: q.topicId,
+        topicTitle: topicTitle,
+        prompt: q.prompt,
+        options: List<String>.from(q.options),
+        correctIndex: q.correctIndex,
+        hint: q.hint,
+        explanation: q.explanation,
+      ),
+    );
+    if (_mistakes.length > 15) {
+      _mistakes = _mistakes.sublist(0, 15);
+    }
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> resolveMistake(String prompt, {int coinsReward = 8}) async {
+    final before = _mistakes.length;
+    _mistakes.removeWhere((m) => m.prompt == prompt);
+    if (_mistakes.length != before) {
+      _wonderCoins += coinsReward;
+      notifyListeners();
+      await _persist();
+    }
   }
 
   Future<void> recordTimeAttack({
@@ -393,6 +545,12 @@ class AppState extends ChangeNotifier {
     _spentCoins = 0;
     _ownedShopIds = {};
     _equippedTrailId = 'none';
+    _equippedGearId = 'none';
+    _equippedPetId = 'none';
+    _equippedBadgeId = 'none';
+    _placedFurnitureIds = {};
+    _dailyChestClaimedDate = '';
+    _mistakes = [];
     _timeAttackHighScore = 0;
     notifyListeners();
     await _persist();

@@ -1,75 +1,90 @@
 import 'package:material_ui/material_ui.dart';
+import '../models/shop_catalog.dart';
 import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'my_room_screen.dart';
 
-class _ShopItem {
-  const _ShopItem({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.emoji,
-    required this.price,
-    required this.accent,
-  });
-
-  final String id;
-  final String title;
-  final String subtitle;
-  final String emoji;
-  final int price;
-  final Color accent;
-}
-
-const _shopItems = [
-  _ShopItem(
-    id: 'star_trail',
-    title: 'Jejak Bintang',
-    subtitle: 'Percikan bintang emas saat lari',
-    emoji: '✨',
-    price: 40,
-    accent: AppTheme.amber,
-  ),
-  _ShopItem(
-    id: 'rainbow_trail',
-    title: 'Jejak Pelangi',
-    subtitle: 'Partikel warna-warni ceria',
-    emoji: '🌈',
-    price: 80,
-    accent: Color(0xFFEC4899),
-  ),
-  _ShopItem(
-    id: 'ice_trail',
-    title: 'Kristal Es',
-    subtitle: 'Kilau salju biru berkilau',
-    emoji: '❄️',
-    price: 120,
-    accent: Color(0xFF06B6D4),
-  ),
-  _ShopItem(
-    id: 'crown_aura',
-    title: 'Mahkota Aura',
-    subtitle: 'Mahkota emas berkilau di atas hero',
-    emoji: '👑',
-    price: 150,
-    accent: Color(0xFF8B5CF6),
-  ),
-];
-
-class TrophyRoomScreen extends StatelessWidget {
+class TrophyRoomScreen extends StatefulWidget {
   const TrophyRoomScreen({super.key, required this.appState});
 
   final AppState appState;
 
   @override
+  State<TrophyRoomScreen> createState() => _TrophyRoomScreenState();
+}
+
+class _TrophyRoomScreenState extends State<TrophyRoomScreen> {
+  ShopCategory _selectedCategory = ShopCategory.gear;
+
+  static const _tabs = [
+    (ShopCategory.gear, '🎩 Aksesoris'),
+    (ShopCategory.pet, '🐾 Pet'),
+    (ShopCategory.furniture, '🛋️ Kamar'),
+    (ShopCategory.badge, '🪂 Badge'),
+    (ShopCategory.trail, '✨ Jejak'),
+  ];
+
+  bool _isEquipped(AppState state, ShopItem item) {
+    return switch (item.category) {
+      ShopCategory.trail => state.equippedTrailId == item.id,
+      ShopCategory.gear => state.equippedGearId == item.id,
+      ShopCategory.pet => state.equippedPetId == item.id,
+      ShopCategory.furniture => state.isFurniturePlaced(item.id),
+      ShopCategory.badge => state.equippedBadgeId == item.id,
+    };
+  }
+
+  Future<void> _toggleEquip(AppState state, ShopItem item) async {
+    final active = _isEquipped(state, item);
+    switch (item.category) {
+      case ShopCategory.trail:
+        await state.equipTrail(active ? 'none' : item.id);
+        break;
+      case ShopCategory.gear:
+        await state.equipGear(active ? 'none' : item.id);
+        break;
+      case ShopCategory.pet:
+        await state.equipPet(active ? 'none' : item.id);
+        break;
+      case ShopCategory.furniture:
+        await state.toggleFurniturePlaced(item.id);
+        break;
+      case ShopCategory.badge:
+        await state.equipBadge(active ? 'none' : item.id);
+        break;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final appState = widget.appState;
     return ListenableBuilder(
       listenable: appState,
       builder: (context, _) {
         final badges = appState.badges;
+        final items = ShopCatalog.byCategory(_selectedCategory);
+
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Ruang Trofi Petualang'),
+            title: const Text('Ruang Trofi & Toko Koin'),
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  SoundService.instance.playTap();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => MyRoomScreen(appState: appState),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.home_rounded, size: 18),
+                label: const Text(
+                  'Rumahku',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
           ),
           body: LayoutBuilder(
             builder: (context, constraints) {
@@ -122,13 +137,16 @@ class TrophyRoomScreen extends StatelessWidget {
                             ),
                             IconButton(
                               onPressed: () => _editName(context),
-                              icon: const Icon(Icons.edit_rounded, color: Colors.white),
+                              icon: const Icon(Icons.edit_rounded,
+                                  color: Colors.white),
                               tooltip: 'Ubah Nama',
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 18),
+
+                      // Multi-Category Coin Shop Header
                       Row(
                         children: [
                           const Text(
@@ -173,15 +191,42 @@ class TrophyRoomScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Pasang efek jejak lari spesial untuk tampil keren di Wonder 2.5D!',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.inkMuted,
+                      const SizedBox(height: 10),
+
+                      // 5 Category Selector Chips
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: _tabs.map((t) {
+                            final selected = _selectedCategory == t.$1;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(
+                                  t.$2,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                    color: selected
+                                        ? Colors.white
+                                        : AppTheme.inkDark,
+                                  ),
+                                ),
+                                selected: selected,
+                                selectedColor: AppTheme.oceanMid,
+                                backgroundColor: const Color(0xFFF1F5F9),
+                                onSelected: (_) {
+                                  SoundService.instance.playTap();
+                                  setState(() => _selectedCategory = t.$1);
+                                },
+                              ),
+                            );
+                          }).toList(),
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
+
+                      // Category Items Grid
                       GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -189,13 +234,13 @@ class TrophyRoomScreen extends StatelessWidget {
                           crossAxisCount: isWide ? 4 : 2,
                           mainAxisSpacing: 12,
                           crossAxisSpacing: 12,
-                          childAspectRatio: isWide ? 0.92 : 0.96,
+                          childAspectRatio: isWide ? 0.90 : 0.94,
                         ),
-                        itemCount: _shopItems.length,
+                        itemCount: items.length,
                         itemBuilder: (context, i) {
-                          final item = _shopItems[i];
+                          final item = items[i];
                           final owned = appState.ownsShopItem(item.id);
-                          final equipped = appState.equippedTrailId == item.id;
+                          final equipped = _isEquipped(appState, item);
                           final canAfford = appState.totalCoins >= item.price;
 
                           return Container(
@@ -253,12 +298,10 @@ class TrophyRoomScreen extends StatelessWidget {
                                     onPressed: () async {
                                       if (owned) {
                                         SoundService.instance.playTap();
-                                        await appState.equipTrail(
-                                          equipped ? 'none' : item.id,
-                                        );
+                                        await _toggleEquip(appState, item);
                                       } else {
-                                        final ok = await appState
-                                            .purchaseShopItem(
+                                        final ok =
+                                            await appState.purchaseShopItem(
                                           item.id,
                                           item.price,
                                         );
@@ -328,7 +371,8 @@ class TrophyRoomScreen extends StatelessWidget {
                       const SizedBox(height: 22),
                       const Text(
                         'Koleksi Lencana',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 10),
                       GridView.builder(
@@ -346,7 +390,9 @@ class TrophyRoomScreen extends StatelessWidget {
                           return Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: b.unlocked ? Colors.white : const Color(0xFFF1F5F9),
+                              color: b.unlocked
+                                  ? Colors.white
+                                  : const Color(0xFFF1F5F9),
                               borderRadius: BorderRadius.circular(18),
                               border: Border.all(
                                 color: b.unlocked
@@ -360,7 +406,8 @@ class TrophyRoomScreen extends StatelessWidget {
                               children: [
                                 Opacity(
                                   opacity: b.unlocked ? 1 : 0.3,
-                                  child: Text(b.emoji, style: const TextStyle(fontSize: 34)),
+                                  child: Text(b.emoji,
+                                      style: const TextStyle(fontSize: 34)),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
@@ -369,7 +416,9 @@ class TrophyRoomScreen extends StatelessWidget {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 13,
-                                    color: b.unlocked ? AppTheme.inkDark : AppTheme.inkMuted,
+                                    color: b.unlocked
+                                        ? AppTheme.inkDark
+                                        : AppTheme.inkMuted,
                                   ),
                                 ),
                                 const SizedBox(height: 3),
@@ -400,7 +449,9 @@ class TrophyRoomScreen extends StatelessWidget {
   }
 
   Future<void> _editName(BuildContext context) async {
-    final controller = TextEditingController(text: appState.settings.childName);
+    final appState = widget.appState;
+    final controller =
+        TextEditingController(text: appState.settings.childName);
     final nextName = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(

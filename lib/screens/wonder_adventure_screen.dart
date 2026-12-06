@@ -63,8 +63,15 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   ui.Image? _grassTreeImg;
   ui.Image? _cloudPlatformImg;
   ui.Image? _enemiesSheet;
+  ui.Image? _heroGearSheet;
+  ui.Image? _petsSheet;
   bool _assetsReady = false;
   double _trailSpawnTimer = 0;
+  double _petX = 48;
+  double _petY = 0;
+  bool _shieldReady = false;
+  WonderEffectType _wonderEffectType = WonderEffectType.moonGravity;
+  double _coinRainTimer = 0;
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
   final Set<LogicalKeyboardKey> _heldKeys = {};
   final Map<int, double> _gateOpenProgress = {};
@@ -192,6 +199,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _gatePositions.addAll(level.gatePositions);
     _arenaStartXs.addAll(level.arenaStartXs);
     _goalX = level.goalX;
+    _petX = _heroX - 44;
+    _petY = 0;
+    _shieldReady = widget.appState.equippedBadgeId == 'badge_shield';
 
     if (_isBossStage) {
       _bossHp = _bossMaxHp;
@@ -231,6 +241,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       loadImg('assets/sprites/grass_tree.png'),
       loadImg('assets/sprites/cloud_platform.png'),
       loadImg('assets/sprites/enemies_spritesheet.png'),
+      loadImg('assets/sprites/hero_gear_spritesheet.png'),
+      loadImg('assets/sprites/pets_spritesheet.png'),
     ]);
 
     if (!mounted) {
@@ -251,6 +263,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _grassTreeImg = loaded[7];
       _cloudPlatformImg = loaded[8];
       _enemiesSheet = loaded[9];
+      _heroGearSheet = loaded[10];
+      _petsSheet = loaded[11];
       _assetsReady = true;
     });
   }
@@ -272,6 +286,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _grassTreeImg?.dispose();
     _cloudPlatformImg?.dispose();
     _enemiesSheet?.dispose();
+    _heroGearSheet?.dispose();
+    _petsSheet?.dispose();
     super.dispose();
   }
 
@@ -289,8 +305,19 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     }
   }
 
+  bool get _hasDashBadge => widget.appState.equippedBadgeId == 'badge_dash';
+  bool get _hasParachuteBadge =>
+      widget.appState.equippedBadgeId == 'badge_parachute';
+  bool get _hasMagnetBadge => widget.appState.equippedBadgeId == 'badge_magnet';
+  bool get _isMegaHero =>
+      _wonderMode && _wonderEffectType == WonderEffectType.megaHero;
+
   void _executeJump() {
-    _heroVy = _wonderMode ? _wonderJumpVelocity : _jumpVelocity;
+    final baseJump =
+        (_wonderMode && _wonderEffectType == WonderEffectType.moonGravity)
+            ? _wonderJumpVelocity
+            : _jumpVelocity;
+    _heroVy = _hasDashBadge ? baseJump * 1.07 : baseJump;
     _isGrounded = false;
     _standingPlatform = null;
     _coyoteTimer = 0;
@@ -454,8 +481,9 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     }
 
     double targetVx = 0;
+    final effectiveSpeed = _hasDashBadge ? _moveSpeed * 1.15 : _moveSpeed;
     if (!_goalReached && inputAxis.abs() > 0.08) {
-      targetVx = inputAxis.clamp(-1.0, 1.0) * _moveSpeed;
+      targetVx = inputAxis.clamp(-1.0, 1.0) * effectiveSpeed;
       _facingRight = inputAxis > 0;
     }
     final vxBlend = 1.0 - exp(-18.0 * dt);
@@ -491,14 +519,19 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _executeJump();
     }
 
-    // 2. Vertical movement with asymmetric fall gravity + apex hang
+    // 2. Vertical movement with asymmetric fall gravity + apex hang + Parachute Badge glide!
     final prevY = _heroY;
     final bool atApex = !_isGrounded && _heroVy.abs() < 95 && _jumpHeld;
     double grav = _heroVy >= 0 ? _riseGravity : _fallGravity;
     if (atApex) grav *= 0.65;
-    if (_wonderMode) grav *= 0.84;
+    if (_wonderMode && _wonderEffectType == WonderEffectType.moonGravity) {
+      grav *= 0.74;
+    }
 
-    _heroVy = (_heroVy - grav * dt).clamp(_terminalFallSpeed, 1100.0);
+    final isParachuting =
+        _hasParachuteBadge && _jumpHeld && _heroVy < -40 && !_isGrounded;
+    final maxFall = isParachuting ? -155.0 : _terminalFallSpeed;
+    _heroVy = (_heroVy - grav * dt).clamp(maxFall, 1100.0);
     _heroY += _heroVy * dt;
 
     bool landedThisFrame = false;
@@ -650,11 +683,26 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     }
 
     // 2d. Check Crystal Spikes (ground/platform hazards in Lv 2..5)
-    if (_invincibleTimer <= 0) {
+    if (_invincibleTimer <= 0 && !_isMegaHero) {
       for (final sp in _spikes) {
         final dx = (_heroX - sp.worldX).abs();
         final dy = _heroY - sp.worldY;
         if (dx < sp.width * 0.46 && dy >= -6 && dy <= 22) {
+          if (_shieldReady) {
+            _shieldReady = false;
+            _invincibleTimer = 1.25;
+            _heroVy = 360;
+            SoundService.instance.playBoing();
+            _popups.add(
+              FloatingPopup(
+                x: _heroX,
+                y: _heroY + 74,
+                text: '🛡️ PERISAI!',
+                color: const Color(0xFF67E8F9),
+              ),
+            );
+            break;
+          }
           _hurtTimer = 0.50;
           _invincibleTimer = 1.25;
           _heroVx = _heroX < sp.worldX ? -220 : 220;
@@ -763,14 +811,25 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       _showHint = false;
       _statusBanner = null;
       _scratchStrokes.clear();
+      // Recharge Bubble Shield badge on each new zone!
+      if (widget.appState.equippedBadgeId == 'badge_shield') {
+        _shieldReady = true;
+      }
     }
 
-    // 5. Collect coins
+    // 4.5 Smooth Pixel Pet Companion follow!
+    final petTargetX = _heroX + (_facingRight ? -46.0 : 46.0);
+    final petBlend = 1.0 - exp(-7.5 * dt);
+    _petX = ui.lerpDouble(_petX, petTargetX, petBlend)!;
+    _petY = ui.lerpDouble(_petY, max(0.0, _heroY), petBlend)!;
+
+    // 5. Collect coins (with Magnet Badge pull!)
+    final collectRadiusSq = _hasMagnetBadge ? (150 * 150) : (38 * 38);
     for (final c in _coins) {
       if (c.collected) continue;
       final dx = _heroX - c.worldX;
       final dy = (_heroY + 34) - c.worldY;
-      if (dx * dx + dy * dy < 38 * 38) {
+      if (dx * dx + dy * dy < collectRadiusSq) {
         c.collected = true;
         final bonus = _wonderMode ? 2 : 1;
         _coinsEarned += bonus;
@@ -803,13 +862,27 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       }
     }
 
-    // Wonder mode countdown -> switch BGM smoothly back to normal island BGM
+    // Wonder mode countdown + Coin Rain Wonder Effect spawner!
     if (_wonderMode) {
       _wonderTimer -= dt;
+      if (_wonderEffectType == WonderEffectType.coinRain) {
+        _coinRainTimer -= dt;
+        if (_coinRainTimer <= 0) {
+          _coinRainTimer = 0.48;
+          _coins.add(
+            WonderCoin(
+              worldX: _heroX + 80 + _rng.nextDouble() * 240,
+              worldY: 70 + _rng.nextDouble() * 120,
+            ),
+          );
+        }
+      }
       if (_wonderTimer <= 0) {
         _wonderMode = false;
         _wonderTimer = 0;
-        SoundService.instance.setWonderBgm(false);
+        if (!_bossActive) {
+          SoundService.instance.setWonderBgm(false);
+        }
       }
     }
 
@@ -855,6 +928,36 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
             ),
           );
         } else if (dyFromEnemy.abs() < 28 && _invincibleTimer <= 0) {
+          if (_isMegaHero) {
+            s.squashed = true;
+            s.squashTimer = 0.55;
+            _coinsEarned += 3;
+            SoundService.instance.playBoost();
+            _popups.add(
+              FloatingPopup(
+                x: s.worldX,
+                y: enemyY + 65,
+                text: '🚀 MEGA! +3',
+                color: const Color(0xFFFDE047),
+              ),
+            );
+            continue;
+          }
+          if (_shieldReady) {
+            _shieldReady = false;
+            _invincibleTimer = 1.25;
+            _heroVy = 320;
+            SoundService.instance.playBoing();
+            _popups.add(
+              FloatingPopup(
+                x: _heroX,
+                y: _heroY + 78,
+                text: '🛡️ PERISAI!',
+                color: const Color(0xFF67E8F9),
+              ),
+            );
+            continue;
+          }
           // Trigger proper hurt state + playful knockback + brief invincibility
           _hurtTimer = 0.55;
           _invincibleTimer = 1.25;
@@ -1306,6 +1409,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     } else {
       block.shakeTimer = 0.35;
       _zoneHadMistake.add(block.zoneIndex);
+      widget.appState.recordMistake(
+        _questions[block.zoneIndex],
+        topicTitle: widget.topic.title,
+      );
       _streak = 0;
       HapticFeedback.heavyImpact();
       SoundService.instance.playWrong();
@@ -1326,7 +1433,10 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
 
   void _activateWonderMode(double x, double y) {
     _wonderMode = true;
-    _wonderTimer = 18.0;
+    _wonderTimer = 14.0;
+    _coinRainTimer = 0.2;
+    _wonderEffectType =
+        WonderEffectType.values[_rng.nextInt(WonderEffectType.values.length)];
     _coinsEarned += 5;
     HapticFeedback.mediumImpact();
     SoundService.instance.playWonder();
@@ -1337,18 +1447,32 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       Color(0xFFA855F7),
       Color(0xFF38BDF8),
     ], count: 24);
+    final (popupTitle, bannerMsg) = switch (_wonderEffectType) {
+      WonderEffectType.moonGravity => (
+          '🎈 GRAVITASI BULAN!',
+          '🎈 WONDER: Gravitasi Bulan! Lompat super tinggi & koin 2x!',
+        ),
+      WonderEffectType.coinRain => (
+          '🌟 HUJAN KOIN!',
+          '🌟 WONDER: Hujan Bintang Koin dari langit! Tangkap semuanya!',
+        ),
+      WonderEffectType.megaHero => (
+          '🚀 MEGA HERO!',
+          '🚀 WONDER: Mode Mega Hero! Membesar & kebal menabrak musuh!',
+        ),
+    };
     _popups.add(
       FloatingPopup(
         x: x,
         y: y + 40,
-        text: 'WONDER MODE! ★ 2x',
+        text: popupTitle,
         color: const Color(0xFFFDE047),
         life: 1.5,
       ),
     );
-    _statusBanner = '✨ WONDER MODE! Lompat tinggi & koin 2x!';
+    _statusBanner = bannerMsg;
     _statusBannerColor = const Color(0xFF9333EA);
-    _bannerTimer = 2.6;
+    _bannerTimer = 3.2;
   }
 
   int _computeStars() {
@@ -1485,8 +1609,20 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 grassTreeImg: _grassTreeImg,
                                 cloudPlatformImg: _cloudPlatformImg,
                                 enemiesSheet: _enemiesSheet,
+                                heroGearSheet: _heroGearSheet,
+                                petsSheet: _petsSheet,
                                 equippedTrailId:
                                     widget.appState.equippedTrailId,
+                                equippedGearId: widget.appState.equippedGearId,
+                                equippedPetId: widget.appState.equippedPetId,
+                                petX: _petX,
+                                petY: _petY,
+                                shieldActive: _shieldReady,
+                                parachuteActive: _hasParachuteBadge &&
+                                    _jumpHeld &&
+                                    _heroVy < -40 &&
+                                    !_isGrounded,
+                                megaHeroActive: _isMegaHero,
                                 biome: _biome,
                                 characterIndex:
                                     widget.appState.settings.avatarIndex,

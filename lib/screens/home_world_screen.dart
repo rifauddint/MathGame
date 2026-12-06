@@ -9,7 +9,10 @@ import '../theme/app_theme.dart';
 import '../widgets/character_profile_dialog.dart';
 import '../widgets/isometric_world_canvas.dart';
 import '../widgets/pin_dialog.dart';
+import 'duel_battle_screen.dart';
 import 'gameplay_screen.dart';
+import 'mistake_review_screen.dart';
+import 'my_room_screen.dart';
 import 'parent_dashboard_screen.dart';
 import 'time_attack_screen.dart';
 import 'trophy_room_screen.dart';
@@ -91,9 +94,24 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
                     goal: state.settings.dailyGoalQuestions,
                     streak: state.currentStreakDays,
                     highScore: state.timeAttackHighScore,
+                    mistakeCount: state.mistakes.length,
+                    canClaimChest: state.canClaimDailyChest,
+                    onClaimChest: () => _claimDailyChest(context),
                     onOpenTimeAttack: () {
                       SoundService.instance.playTap();
                       _openTimeAttack(context);
+                    },
+                    onOpenMyRoom: () {
+                      SoundService.instance.playTap();
+                      _openMyRoom(context);
+                    },
+                    onOpenDuel: () {
+                      SoundService.instance.playTap();
+                      _openDuel(context);
+                    },
+                    onOpenMistakes: () {
+                      SoundService.instance.playTap();
+                      _openMistakes(context);
                     },
                   );
 
@@ -434,6 +452,51 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
     );
   }
 
+  void _openMyRoom(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MyRoomScreen(appState: widget.appState),
+      ),
+    );
+  }
+
+  void _openDuel(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DuelBattleScreen(appState: widget.appState),
+      ),
+    );
+  }
+
+  void _openMistakes(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MistakeReviewScreen(appState: widget.appState),
+      ),
+    );
+  }
+
+  Future<void> _claimDailyChest(BuildContext context) async {
+    final reward = await widget.appState.claimDailyChest();
+    if (reward <= 0 || !context.mounted) return;
+    SoundService.instance.playVictory();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('🎁 Peti Harta Harian!'),
+        content: Text(
+          'Selamat! Misi harianmu tercapai!\nKamu mendapatkan +$reward Koin Bintang 🪙 untuk belanja di Toko & menghias Rumahmu!',
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Keren!'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openParentMode(BuildContext context) async {
     final ok = await ParentPinDialog.show(
       context,
@@ -455,14 +518,26 @@ class _DailyGoalStrip extends StatelessWidget {
     required this.goal,
     required this.streak,
     required this.highScore,
+    required this.mistakeCount,
+    required this.canClaimChest,
+    required this.onClaimChest,
     required this.onOpenTimeAttack,
+    required this.onOpenMyRoom,
+    required this.onOpenDuel,
+    required this.onOpenMistakes,
   });
 
   final int current;
   final int goal;
   final int streak;
   final int highScore;
+  final int mistakeCount;
+  final bool canClaimChest;
+  final VoidCallback onClaimChest;
   final VoidCallback onOpenTimeAttack;
+  final VoidCallback onOpenMyRoom;
+  final VoidCallback onOpenDuel;
+  final VoidCallback onOpenMistakes;
 
   @override
   Widget build(BuildContext context) {
@@ -525,67 +600,112 @@ class _DailyGoalStrip extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppTheme.coral.withValues(alpha: 0.14),
+              if (canClaimChest)
+                Material(
+                  color: AppTheme.amber,
                   borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '🔥 $streak hr',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.coral,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Material(
-            color: const Color(0xFF4F46E5),
-            borderRadius: BorderRadius.circular(10),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: onOpenTimeAttack,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.bolt_rounded,
-                      color: Color(0xFFFDE047),
-                      size: 16,
-                    ),
-                    const SizedBox(width: 5),
-                    const Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: onClaimChest,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       child: Text(
-                        'Kilat 60d',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        '🎁 Klaim!',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w900,
-                          color: Colors.white,
+                          color: Color(0xFF451A03),
                         ),
                       ),
                     ),
-                    Text(
-                      highScore > 0 ? 'Rekor: $highScore' : 'Adu Cepat →',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFFFDE047),
-                      ),
+                  ),
+                )
+              else
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.coral.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '🔥 $streak hr',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.coral,
                     ),
-                  ],
+                  ),
                 ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              _quickAction(
+                label: 'Kilat 60d',
+                emoji: '⚡',
+                color: const Color(0xFF4F46E5),
+                onTap: onOpenTimeAttack,
+              ),
+              const SizedBox(width: 6),
+              _quickAction(
+                label: 'Rumahku',
+                emoji: '🏡',
+                color: const Color(0xFF0D9488),
+                onTap: onOpenMyRoom,
+              ),
+              const SizedBox(width: 6),
+              _quickAction(
+                label: 'Duel 2P',
+                emoji: '⚔️',
+                color: const Color(0xFFEA580C),
+                onTap: onOpenDuel,
+              ),
+              if (mistakeCount > 0) ...[
+                const SizedBox(width: 6),
+                _quickAction(
+                  label: 'Sulit ($mistakeCount)',
+                  emoji: '🎯',
+                  color: const Color(0xFFDC2626),
+                  onTap: onOpenMistakes,
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickAction({
+    required String label,
+    required String emoji,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Text(
+              '$emoji $label',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

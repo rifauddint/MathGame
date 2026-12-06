@@ -231,12 +231,96 @@ void main() {
     await tester.pumpWidget(MathIslandApp(appState: state));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('Kilat 60d'), findsOneWidget);
-    await tester.tap(find.text('Kilat 60d'));
+    expect(find.text('⚡ Kilat 60d'), findsOneWidget);
+    await tester.tap(find.text('⚡ Kilat 60d'));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('60d'), findsOneWidget);
     expect(find.text('Skor: 0'), findsOneWidget);
+  });
+
+  test('AppState v3: Gear, Pet, Furniture, Wonder Badge, Daily Chest & Mistake Review', () async {
+    final state = AppState();
+    await state.load();
+
+    // Seed coins & complete daily goal (10 questions)
+    await state.recordSession(
+      SessionRecord(
+        id: 'daily_1',
+        timestamp: DateTime.now(),
+        gradeId: 'sd_5',
+        topicId: 'sd5_pecahan_desimal',
+        stageNumber: 1,
+        totalQuestions: 10,
+        correctAnswers: 9,
+        durationSeconds: 90,
+        starsEarned: 3,
+        hintsUsed: 0,
+      ),
+      wonderCoinsEarned: 400,
+    );
+
+    // 1. Daily Quest Chest
+    expect(state.canClaimDailyChest, isTrue);
+    final reward = await state.claimDailyChest();
+    expect(reward, 35);
+    expect(state.canClaimDailyChest, isFalse);
+
+    // 2. Multi-category purchases (Gear, Pet, Furniture, Badge)
+    expect(await state.purchaseShopItem('gear_pirate_hat', 45), isTrue);
+    expect(state.equippedGearId, 'gear_pirate_hat');
+
+    expect(await state.purchaseShopItem('pet_island_cat', 70), isTrue);
+    expect(state.equippedPetId, 'pet_island_cat');
+
+    expect(await state.purchaseShopItem('furn_hammock', 60), isTrue);
+    expect(state.isFurniturePlaced('furn_hammock'), isTrue);
+    await state.toggleFurniturePlaced('furn_hammock');
+    expect(state.isFurniturePlaced('furn_hammock'), isFalse);
+
+    expect(await state.purchaseShopItem('badge_parachute', 55), isTrue);
+    expect(state.equippedBadgeId, 'badge_parachute');
+
+    // 3. Smart Mistake Review
+    final q = QuestionGenerator(random: Random(9)).generateStage(
+      topicId: 'sd5_pecahan_desimal',
+      difficulty: DifficultyLevel.sedang,
+      count: 1,
+    ).first;
+    await state.recordMistake(q, topicTitle: 'Pecahan & Desimal');
+    expect(state.mistakes.length, 1);
+    final coinsBefore = state.totalCoins;
+    await state.resolveMistake(q.prompt, coinsReward: 8);
+    expect(state.mistakes, isEmpty);
+    expect(state.totalCoins, coinsBefore + 8);
+  });
+
+  testWidgets('HomeWorldScreen opens My Room (Rumahku) and 2-Player Duel (Duel 2P)',
+      (WidgetTester tester) async {
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(MathIslandApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Open My Room
+    expect(find.text('🏡 Rumahku'), findsOneWidget);
+    await tester.tap(find.text('🏡 Rumahku'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Dekorasi Rumah Pohon'), findsOneWidget);
+
+    // Back to Home -> Open 2-Player Duel
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('⚔️ Duel 2P'), findsOneWidget);
+    await tester.tap(find.text('⚔️ Duel 2P'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Pemain 1'), findsOneWidget);
+    expect(find.text('Pemain 2'), findsOneWidget);
   });
 }

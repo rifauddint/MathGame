@@ -71,6 +71,40 @@ Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengemb
 - [x] **Level Design Overhaul Ala *Super Mario Wonder* (*Kishōtenketsu*, Per-Bab & Replay Variety)**:
   - **16 Setpiece Parkour** terbagi dalam 5 tingkat kesulitan (*Lv 1 Santai ★* hingga *Lv 5 Boss Gauntlet ★★★★★*), 4 pola Arena Soal, **Jurang Air (`WonderWaterGap`)** dengan *respawn* aman ramah anak, **Duri Kristal (`WonderSpike`)**, jalur atas/bawah (*High/Low Route*), dan koin parabola pemandu.
   - **Variasi Antar Bab (`topicId`) & Tiap Main Ulang (`runSeed`)**: setiap bab punya rotasi biome & karakter mekanik berbeda, dan setiap kali main ulang di level yang sama susunan pola otomatis berubah segar.
+- [x] **Duel Boss Interaktif Lv 5 (*Guardian Pulau*)**:
+  - Arena Boss khusus setelah gerbang terakhir (2 trampolin jamur + panggung langit tengah + Boss HP Bar `👑 GUARDIAN PULAU ❤️❤️❤️`).
+  - AI Boss 3 fase dengan peringatan `⚠️ AWAS!`, serangan *Shockwave Orb* & *Ground Slam*, fase pusing `💫 INJAK SEKARANG!`, serta 2 cara serang: **Mario Stomp** atau **Bintang Sinar (`⭐`)**.
+
+---
+
+## Roadmap v3 — Selesai (Done)
+
+### A. Kustomisasi Karakter, Pet & Rumah Petualang (PixelLab)
+- [x] **1. Rumah Pohon Petualang (*My Island Room*) + Dekorasi Furnitur PixelLab**:
+  - Layar khusus **🏡 Rumahku** (`lib/screens/my_room_screen.dart`) dengan ruangan kayu tropis pixel-art (`room_bg.png` + `room_furniture_spritesheet.png`).
+  - Anak bisa membeli & menata/memasang perabotan dari koin: *Kasur Gantung Pelaut*, *Akuarium Ikan Tropis*, *Teleskop Bintang*, *Rak Buku & Piala*, *Tanaman Kristal*, dan *Karpet Pelangi*.
+  - Karakter aktif tampil berjalan/bersantai hidup di dalam kamar bersama hewan peliharaannya.
+- [x] **2. Aksesoris Karakter (*Paperdoll Gear* PixelLab)**:
+  - Sprite aksesoris transparan (`hero_gear_spritesheet.png`) yang menempel presisi mengikuti arah hadap, lompatan, & *squash-and-stretch* untuk ketiga karakter (**Bima, Lina, Robo-Pi**), tampil di **Rumahku** maupun saat lari di **Wonder 2.5D**:
+    - 🏴‍☠️ *Topi Kapten Bajak Laut*, 🧙 *Topi Penyihir Bintang*, 🚀 *Tas Jetpack Turbo*, 🪽 *Sayap Kristal*.
+- [x] **3. Hewan Peliharaan Pendamping (*Pixel Pet Companion*)**:
+  - Sprite peliharaan lucu (`pets_spritesheet.png`: 🐱 *Koko Kucing Pulau*, 🐉 *Puff Naga Kecil*, 🤖 *Bit Robot Bintang*) yang **ikut berlari & melompat mengekor di belakang hero** di *Wonder 2.5D* serta bermain di dalam **Rumahku**.
+- [x] **4. Upgrade Toko Koin Multi-Kategori**:
+  - Toko Hadiah Koin di `TrophyRoomScreen` dengan 5 tab kategori: **🎩 Aksesoris**, **🐾 Pet**, **🛋️ Kamar**, **🪂 Badge**, dan **✨ Jejak**.
+
+### B. Gameplay & Variasi *Wonder 2.5D*
+- [x] **5. Sistem *Wonder Badge* Kemampuan Aktif**:
+  - Pasang 1 lencana kemampuan: 🪂 *Topi Parasut* (melayang pelan saat tahan lompat), 🧲 *Magnet Koin*, 🛡️ *Perisai Gelembung* (kebal 1× salah tabrak tiap zona), atau ⚡ *Sepatu Dash*.
+- [x] **6. Variasi *Wonder Effect* (3 Mode Kejutan)**:
+  - Saat menyentuh *Wonder Flower*, efek diacak antara: 🌟 *Hujan Bintang Koin dari Langit*, 🎈 *Gravitasi Bulan*, atau 🚀 *Mode Mega Hero* (membesar 1.36× & kebal menabrak musuh/duri).
+
+### C. Edukasi Pintar & Mode Sosial
+- [x] **7. Bank Soal Sulit & Pembahasan Langkah demi Langkah (*Smart Mistake Review*)**:
+  - `lib/screens/mistake_review_screen.dart` mencatat soal yang pernah dijawab salah, menyediakan tombol latihan **🎯 Sulit**, Papan Coret-Coret, serta pembahasan runtut (`+8 Koin` per soal ditaklukkan).
+- [x] **8. Peti Hadiah Misi Harian (*Daily Quest Chest*)**:
+  - Saat target Misi Harian penuh, tombol **🎁 Klaim!** muncul di strip Misi Harian untuk membuka peti bonus **`+35 Koin Bintang`**.
+- [x] **9. Mode Duel 2 Pemain di 1 Layar (*Split-Screen Math Tug-of-War*)**:
+  - `lib/screens/duel_battle_screen.dart`: mode 2 pemain (layar terbelah atas-bawah 180° di HP / kiri-kanan di tablet) adu cepat jawab soal yang sama dalam mini-game tarik tambang (`+20 Koin` bonus).
 
 ### Catatan Teknis untuk Sesi Remote / CI
 - **Jangan commit `.env`** (token PixelLab hanya lokal; gunakan aset statis di `assets/sprites/`).

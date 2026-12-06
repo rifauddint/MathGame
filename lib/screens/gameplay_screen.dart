@@ -65,6 +65,10 @@ class _GameplayScreenState extends State<GameplayScreen> {
     } else {
       HapticFeedback.heavyImpact();
       SoundService.instance.playWrong();
+      widget.appState.recordMistake(
+        _current,
+        topicTitle: widget.topic.title,
+      );
       _streak = 0;
     }
     setState(() {
