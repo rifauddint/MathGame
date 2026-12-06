@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../models/shop_catalog.dart';
+import 'hero_gear_helper.dart';
 
 /// Sprite sheet indices in `assets/sprites/wonder_spritesheet.png` (320x64, 5x64).
 class WonderSpriteIndex {
@@ -2225,31 +2226,22 @@ class WonderWorldPainter extends CustomPainter {
             ? (heroVy > 0 ? -0.06 * dirSign : 0.06 * dirSign)
             : 0.0);
 
-    final gearItem = ShopCatalog.byId(equippedGearId);
-
     canvas.save();
     canvas.translate(sx, sy);
     canvas.rotate(tilt);
 
-    // Back Gear (Jetpack / Crystal Wings) behind hero
-    if (gearItem != null &&
-        gearItem.category == ShopCategory.gear &&
-        !gearItem.isHeadGear &&
-        heroGearSheet != null) {
-      canvas.save();
-      canvas.scale(dirSign * heroSquashX, heroSquashY);
-      canvas.drawImageRect(
-        heroGearSheet!,
-        Rect.fromLTWH(gearItem.spriteIndex * 64.0, 0, 64, 64),
-        Rect.fromCenter(
-          center: Offset(-drawSize * 0.22, drawSize * 0.04),
-          width: drawSize * 0.54,
-          height: drawSize * 0.54,
-        ),
-        Paint()..filterQuality = FilterQuality.none,
-      );
-      canvas.restore();
-    }
+    // Back Gear (Jetpack / Crystal Wings) snugly anchored behind hero
+    canvas.save();
+    canvas.scale(dirSign * heroSquashX, heroSquashY);
+    HeroGearRenderer.drawBackGear(
+      canvas,
+      gearSheet: heroGearSheet,
+      equippedGearId: equippedGearId,
+      drawSize: drawSize,
+      time: time,
+      isJumping: heroAnimState == HeroAnimState.jump,
+    );
+    canvas.restore();
 
     _drawCharacterFrame(
       canvas,
@@ -2261,25 +2253,20 @@ class WonderWorldPainter extends CustomPainter {
       hurtFlash: isHurtFlashing,
     );
 
-    // Head Gear (Pirate Hat / Wizard Hat) on top of hero's head
-    if (gearItem != null &&
-        gearItem.category == ShopCategory.gear &&
-        gearItem.isHeadGear &&
-        heroGearSheet != null) {
-      canvas.save();
-      canvas.scale(dirSign * heroSquashX, heroSquashY);
-      canvas.drawImageRect(
-        heroGearSheet!,
-        Rect.fromLTWH(gearItem.spriteIndex * 64.0, 0, 64, 64),
-        Rect.fromCenter(
-          center: Offset(2, -drawSize * 0.36),
-          width: drawSize * 0.52,
-          height: drawSize * 0.52,
-        ),
-        Paint()..filterQuality = FilterQuality.none,
-      );
-      canvas.restore();
-    }
+    // Head Gear (Pirate Hat / Wizard Hat) snugly seated on character's head
+    canvas.save();
+    canvas.scale(dirSign * heroSquashX, heroSquashY);
+    HeroGearRenderer.drawHeadGear(
+      canvas,
+      gearSheet: heroGearSheet,
+      equippedGearId: equippedGearId,
+      drawSize: drawSize,
+      characterIndex: characterIndex,
+      bobOffset: heroAnimState == HeroAnimState.walk
+          ? sin(time * 16).abs() * 1.6
+          : 0.0,
+    );
+    canvas.restore();
     canvas.restore();
 
     // Bubble Shield Badge visual ring around hero

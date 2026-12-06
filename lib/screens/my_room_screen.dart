@@ -8,6 +8,7 @@ import '../models/shop_catalog.dart';
 import '../services/sound_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/hero_gear_helper.dart';
 import 'trophy_room_screen.dart';
 
 /// Explorer's Customizable Pixel-Art Treehouse Room (Rumah Pohon Petualang).
@@ -160,6 +161,7 @@ class _MyRoomScreenState extends State<MyRoomScreen>
                                   placedFurnitureIds: state.placedFurnitureIds,
                                   equippedGearId: state.equippedGearId,
                                   equippedPetId: state.equippedPetId,
+                                  characterIndex: state.settings.avatarIndex,
                                   time: _time,
                                 ),
                               );
@@ -372,6 +374,7 @@ class _MyRoomPainter extends CustomPainter {
     required this.placedFurnitureIds,
     required this.equippedGearId,
     required this.equippedPetId,
+    required this.characterIndex,
     required this.time,
   });
 
@@ -383,11 +386,23 @@ class _MyRoomPainter extends CustomPainter {
   final Set<String> placedFurnitureIds;
   final String equippedGearId;
   final String equippedPetId;
+  final int characterIndex;
   final double time;
+
+  // Measured opaque bottom pixel (maxY / 64) for each furniture sprite in
+  // room_furniture_spritesheet.png so every piece sits FLUSH on the wood floor!
+  static const List<double> _bottomFrac = [
+    54.0 / 64.0, // 0: hammock
+    57.0 / 64.0, // 1: aquarium
+    55.0 / 64.0, // 2: telescope
+    60.0 / 64.0, // 3: trophy_shelf
+    60.0 / 64.0, // 4: crystal_plant
+    57.0 / 64.0, // 5: rainbow_rug
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 1. Cozy Wooden Treehouse Backdrop
+    // 1. Cozy Wooden Treehouse Backdrop (320x180)
     if (roomBg != null) {
       canvas.drawImageRect(
         roomBg!,
@@ -397,120 +412,115 @@ class _MyRoomPainter extends CustomPainter {
       );
     } else {
       canvas.drawRect(
-        Rect.fromLTWH(0, 0, size.width, size.height * 0.65),
+        Rect.fromLTWH(0, 0, size.width, size.height * 0.74),
         Paint()..color = const Color(0xFFD97706),
       );
       canvas.drawRect(
-        Rect.fromLTWH(0, size.height * 0.65, size.width, size.height * 0.35),
+        Rect.fromLTWH(0, size.height * 0.74, size.width, size.height * 0.26),
         Paint()..color = const Color(0xFF92400E),
       );
     }
 
-    final floorY = size.height * 0.80;
-    final unit = size.height * 0.30;
+    final w = size.width;
+    final h = size.height;
+    final unit = h * 0.28;
 
-    // 2. Draw Rainbow Rug first (underneath hero & furniture)
-    if (placedFurnitureIds.contains('furn_rainbow_rug')) {
-      _drawFurn(canvas, 5, Offset(size.width * 0.50, floorY + unit * 0.14), unit * 1.45, unit * 0.72);
-    }
-
-    // 3. Draw placed room furniture in cozy curated spots
-    if (placedFurnitureIds.contains('furn_hammock')) {
-      _drawFurn(canvas, 0, Offset(size.width * 0.18, floorY - unit * 0.14), unit * 1.25, unit * 1.0);
-    }
+    // 2. BACK WALL LAYER (aligned flush along wall-floor seam at y = 0.78..0.82,
+    //    leaving the round ocean window & built-in plants completely unobstructed!)
     if (placedFurnitureIds.contains('furn_trophy_shelf')) {
-      _drawFurn(canvas, 3, Offset(size.width * 0.36, floorY - unit * 0.30), unit * 0.96, unit * 1.05);
+      // Left wall alcove, cleanly grounded
+      _drawGroundedFurniture(
+        canvas,
+        idx: 3,
+        footCenter: Offset(w * 0.11, h * 0.80),
+        drawW: unit * 0.92,
+        drawH: unit * 0.98,
+        shadowW: unit * 0.78,
+      );
     }
     if (placedFurnitureIds.contains('furn_telescope')) {
-      _drawFurn(canvas, 2, Offset(size.width * 0.64, floorY - unit * 0.22), unit * 0.92, unit * 0.95);
+      // Right edge of round window, pointing out at the sunny island sky!
+      _drawGroundedFurniture(
+        canvas,
+        idx: 2,
+        footCenter: Offset(w * 0.65, h * 0.81),
+        drawW: unit * 0.80,
+        drawH: unit * 0.84,
+        shadowW: unit * 0.62,
+      );
     }
     if (placedFurnitureIds.contains('furn_aquarium')) {
-      _drawFurn(canvas, 1, Offset(size.width * 0.81, floorY - unit * 0.24), unit * 1.02, unit * 1.02);
-    }
-    if (placedFurnitureIds.contains('furn_crystal_plant')) {
-      _drawFurn(canvas, 4, Offset(size.width * 0.92, floorY - unit * 0.10), unit * 0.82, unit * 0.86);
+      // Right wooden wall with subtle cyan water glow on floor
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(w * 0.88, h * 0.83),
+          width: unit * 1.15,
+          height: unit * 0.32,
+        ),
+        Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.16),
+      );
+      _drawGroundedFurniture(
+        canvas,
+        idx: 1,
+        footCenter: Offset(w * 0.88, h * 0.83),
+        drawW: unit * 0.96,
+        drawH: unit * 0.94,
+        shadowW: unit * 0.82,
+      );
     }
 
-    // 4. Strolling Hero Explorer + Equipped Paperdoll Gear
-    final walkPhase = sin(time * 0.75);
-    final heroX = size.width * 0.50 + walkPhase * (size.width * 0.24);
-    final facingRight = cos(time * 0.75) >= 0;
+    // 3. FLOOR RUG LAYER (perspective-foreshortened flat on the wood planks!)
+    if (placedFurnitureIds.contains('furn_rainbow_rug')) {
+      final rugRect = Rect.fromCenter(
+        center: Offset(w * 0.50, h * 0.89),
+        width: w * 0.36,
+        height: h * 0.13,
+      );
+      canvas.drawOval(
+        rugRect.inflate(2),
+        Paint()..color = Colors.black.withValues(alpha: 0.18),
+      );
+      if (furnitureSheet != null) {
+        canvas.drawImageRect(
+          furnitureSheet!,
+          const Rect.fromLTWH(5 * 64.0, 0, 64, 64),
+          rugRect,
+          Paint()
+            ..filterQuality = FilterQuality.none
+            ..colorFilter = const ColorFilter.mode(
+              Color(0x18F59E0B),
+              BlendMode.srcATop,
+            ),
+        );
+      }
+    }
+
+    // 4. MIDGROUND STROLLING HERO + PIXEL-EXACT GEAR + PET FOLLOWER
+    final floorY = h * 0.89;
+    final walkPhase = sin(time * 0.72);
+    final heroX = w * 0.50 + walkPhase * (w * 0.18);
+    final facingRight = cos(time * 0.72) >= 0;
     final dir = facingRight ? 1.0 : -1.0;
-    final heroSize = size.height * 0.36;
-    final heroCenterY = floorY - heroSize * 0.35;
+    final heroSize = h * 0.38;
+    const bootPadFrac = 13.0 / 92.0;
+    final heroCenterY = floorY - heroSize * (0.5 - bootPadFrac);
 
-    // Hero shadow
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(heroX, floorY + 2),
-        width: heroSize * 0.48,
-        height: 8,
-      ),
-      Paint()..color = Colors.black.withValues(alpha: 0.26),
-    );
-
-    final gearItem = ShopCatalog.byId(equippedGearId);
-    // Draw back gear (jetpack / crystal wings) behind hero
-    if (gearItem != null &&
-        gearItem.category == ShopCategory.gear &&
-        !gearItem.isHeadGear &&
-        gearSheet != null) {
-      _drawGear(
-        canvas,
-        gearItem.spriteIndex,
-        Offset(heroX - dir * heroSize * 0.22, heroCenterY + heroSize * 0.02),
-        heroSize * 0.54,
-        dir,
-      );
-    }
-
-    // Hero sprite (walk row = 1, 8 frames)
-    if (heroSheet != null) {
-      final frame = (time * 9).floor() % 8;
-      const cell = 92.0;
-      canvas.save();
-      canvas.translate(heroX, heroCenterY);
-      canvas.scale(dir, 1.0);
-      canvas.drawImageRect(
-        heroSheet!,
-        Rect.fromLTWH(frame * cell, cell, cell, cell),
-        Rect.fromCenter(center: Offset.zero, width: heroSize, height: heroSize),
-        Paint()..filterQuality = FilterQuality.none,
-      );
-      canvas.restore();
-    }
-
-    // Draw head gear (pirate hat / wizard hat) on top of hero's head
-    if (gearItem != null &&
-        gearItem.category == ShopCategory.gear &&
-        gearItem.isHeadGear &&
-        gearSheet != null) {
-      final bob = sin(time * 18).abs() * 2.0;
-      _drawGear(
-        canvas,
-        gearItem.spriteIndex,
-        Offset(heroX + dir * 2, heroCenterY - heroSize * 0.34 - bob),
-        heroSize * 0.52,
-        dir,
-      );
-    }
-
-    // 5. Equipped Pixel Pet Companion following behind hero!
+    // Equipped Pixel Pet Companion following smoothly behind hero
     final petItem = ShopCatalog.byId(equippedPetId);
     if (petItem != null &&
         petItem.category == ShopCategory.pet &&
         petsSheet != null) {
-      final petX = heroX - dir * (heroSize * 0.72);
-      final petBounce = (sin(time * 8.5).abs()) * 6.0;
-      final petSize = heroSize * 0.56;
-      final petY = floorY - petSize * 0.42 - petBounce;
+      final petX = heroX - dir * (heroSize * 0.62);
+      final petBounce = (sin(time * 8.5).abs()) * 4.5;
+      final petSize = heroSize * 0.52;
+      final petY = floorY - petSize * 0.40 - petBounce;
       canvas.drawOval(
         Rect.fromCenter(
-          center: Offset(petX, floorY + 2),
-          width: petSize * 0.55,
+          center: Offset(petX, floorY + 1),
+          width: petSize * 0.56,
           height: 6,
         ),
-        Paint()..color = Colors.black.withValues(alpha: 0.20),
+        Paint()..color = Colors.black.withValues(alpha: 0.22),
       );
       canvas.save();
       canvas.translate(petX, petY);
@@ -523,38 +533,128 @@ class _MyRoomPainter extends CustomPainter {
       );
       canvas.restore();
     }
-  }
 
-  void _drawFurn(Canvas canvas, int idx, Offset center, double w, double h) {
-    final sheet = furnitureSheet;
-    if (sheet == null) return;
-    canvas.drawImageRect(
-      sheet,
-      Rect.fromLTWH(idx * 64.0, 0, 64, 64),
-      Rect.fromCenter(center: center, width: w, height: h),
-      Paint()..filterQuality = FilterQuality.none,
+    // Hero contact shadow
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(heroX, floorY + 1),
+        width: heroSize * 0.44,
+        height: 8,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.28),
     );
-  }
 
-  void _drawGear(
-    Canvas canvas,
-    int idx,
-    Offset center,
-    double size,
-    double dirX,
-  ) {
-    final sheet = gearSheet;
-    if (sheet == null) return;
     canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.scale(dirX, 1.0);
-    canvas.drawImageRect(
-      sheet,
-      Rect.fromLTWH(idx * 64.0, 0, 64, 64),
-      Rect.fromCenter(center: Offset.zero, width: size, height: size),
-      Paint()..filterQuality = FilterQuality.none,
+    canvas.translate(heroX, heroCenterY);
+    canvas.scale(dir, 1.0);
+
+    // Back gear (Jetpack / Crystal Wings) snugly behind character
+    HeroGearRenderer.drawBackGear(
+      canvas,
+      gearSheet: gearSheet,
+      equippedGearId: equippedGearId,
+      drawSize: heroSize,
+      time: time,
+    );
+
+    // Hero sprite (walk row = 1, 8 frames)
+    if (heroSheet != null) {
+      final frame = (time * 9).floor() % 8;
+      const cell = 92.0;
+      canvas.drawImageRect(
+        heroSheet!,
+        Rect.fromLTWH(frame * cell, cell, cell, cell),
+        Rect.fromCenter(center: Offset.zero, width: heroSize, height: heroSize),
+        Paint()..filterQuality = FilterQuality.none,
+      );
+    }
+
+    // Head gear (Pirate Hat / Wizard Hat) snugly seated on character's head
+    HeroGearRenderer.drawHeadGear(
+      canvas,
+      gearSheet: gearSheet,
+      equippedGearId: equippedGearId,
+      drawSize: heroSize,
+      characterIndex: characterIndex,
+      bobOffset: sin(time * 18).abs() * 1.4,
     );
     canvas.restore();
+
+    // 5. FOREGROUND CORNER LAYER (adds cozy 2.5D room depth!)
+    if (placedFurnitureIds.contains('furn_hammock')) {
+      _drawGroundedFurniture(
+        canvas,
+        idx: 0,
+        footCenter: Offset(w * 0.16, h * 0.94),
+        drawW: unit * 1.18,
+        drawH: unit * 0.96,
+        shadowW: unit * 1.05,
+      );
+    }
+    if (placedFurnitureIds.contains('furn_crystal_plant')) {
+      // Soft golden star glow around crystal plant
+      canvas.drawCircle(
+        Offset(w * 0.90, h * 0.85),
+        unit * 0.42,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(w * 0.90, h * 0.85),
+            unit * 0.42,
+            [
+              const Color(0xFFFDE047).withValues(alpha: 0.28),
+              Colors.transparent,
+            ],
+          ),
+      );
+      _drawGroundedFurniture(
+        canvas,
+        idx: 4,
+        footCenter: Offset(w * 0.90, h * 0.95),
+        drawW: unit * 0.78,
+        drawH: unit * 0.82,
+        shadowW: unit * 0.56,
+      );
+    }
+  }
+
+  /// Draws a furniture piece so its opaque bottom sits FLUSH at `footCenter.dy`,
+  /// complete with a warm ambient color harmony tint and oval floor shadow!
+  void _drawGroundedFurniture(
+    Canvas canvas, {
+    required int idx,
+    required Offset footCenter,
+    required double drawW,
+    required double drawH,
+    required double shadowW,
+  }) {
+    final sheet = furnitureSheet;
+    if (sheet == null) return;
+
+    // Grounded contact shadow on wooden planks
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(footCenter.dx, footCenter.dy + 1),
+        width: shadowW,
+        height: 8.5,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.26),
+    );
+
+    final bottomOffset = drawH * _bottomFrac[idx];
+    final top = footCenter.dy - bottomOffset;
+    final left = footCenter.dx - drawW * 0.5;
+
+    canvas.drawImageRect(
+      sheet,
+      Rect.fromLTWH(idx * 64.0, 0, 64, 64),
+      Rect.fromLTWH(left, top, drawW, drawH),
+      Paint()
+        ..filterQuality = FilterQuality.none
+        ..colorFilter = const ColorFilter.mode(
+          Color(0x14D97706), // subtle warm wood-room ambient blend
+          BlendMode.srcATop,
+        ),
+    );
   }
 
   @override
