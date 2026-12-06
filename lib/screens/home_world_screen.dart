@@ -10,9 +10,7 @@ import '../widgets/character_profile_dialog.dart';
 import '../widgets/isometric_world_canvas.dart';
 import '../widgets/pin_dialog.dart';
 import 'duel_battle_screen.dart';
-import 'endless_run_screen.dart';
 import 'gameplay_screen.dart';
-import 'meteor_catcher_screen.dart';
 import 'mistake_review_screen.dart';
 import 'my_room_screen.dart';
 import 'parent_dashboard_screen.dart';
@@ -110,14 +108,6 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
                     onOpenDuel: () {
                       SoundService.instance.playTap();
                       _openDuel(context);
-                    },
-                    onOpenEndlessRun: () {
-                      SoundService.instance.playTap();
-                      _openEndlessRun(context);
-                    },
-                    onOpenMeteorCatcher: () {
-                      SoundService.instance.playTap();
-                      _openMeteorCatcher(context);
                     },
                     onOpenMistakes: () {
                       SoundService.instance.playTap();
@@ -478,22 +468,6 @@ class _HomeWorldScreenState extends State<HomeWorldScreen> {
     );
   }
 
-  void _openEndlessRun(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EndlessRunScreen(appState: widget.appState),
-      ),
-    );
-  }
-
-  void _openMeteorCatcher(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MeteorCatcherScreen(appState: widget.appState),
-      ),
-    );
-  }
-
   void _openMistakes(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -550,8 +524,6 @@ class _DailyGoalStrip extends StatelessWidget {
     required this.onOpenTimeAttack,
     required this.onOpenMyRoom,
     required this.onOpenDuel,
-    required this.onOpenEndlessRun,
-    required this.onOpenMeteorCatcher,
     required this.onOpenMistakes,
   });
 
@@ -565,8 +537,6 @@ class _DailyGoalStrip extends StatelessWidget {
   final VoidCallback onOpenTimeAttack;
   final VoidCallback onOpenMyRoom;
   final VoidCallback onOpenDuel;
-  final VoidCallback onOpenEndlessRun;
-  final VoidCallback onOpenMeteorCatcher;
   final VoidCallback onOpenMistakes;
 
   @override
@@ -679,18 +649,6 @@ class _DailyGoalStrip extends StatelessWidget {
                 emoji: '⚡',
                 color: const Color(0xFF4F46E5),
                 onTap: onOpenTimeAttack,
-              ),
-              _quickAction(
-                label: 'Sky Run',
-                emoji: '🏃',
-                color: const Color(0xFF0284C7),
-                onTap: onOpenEndlessRun,
-              ),
-              _quickAction(
-                label: 'Meteor',
-                emoji: '☄️',
-                color: const Color(0xFF7C3AED),
-                onTap: onOpenMeteorCatcher,
               ),
               _quickAction(
                 label: 'Rumahku',

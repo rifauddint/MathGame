@@ -358,30 +358,4 @@ void main() {
     await state.setFurniturePosition('furn_hammock', 0.3, 0.9);
     expect(state.furniturePositions['furn_hammock'], [0.3, 0.9]);
   });
-
-  testWidgets('HomeWorldScreen launches Endless Sky Run and Meteor Catcher',
-      (WidgetTester tester) async {
-    final state = AppState();
-    await state.load();
-
-    await tester.pumpWidget(MathIslandApp(appState: state));
-    await tester.pump(const Duration(milliseconds: 200));
-
-    expect(find.text('🏃 Sky Run'), findsOneWidget);
-    await tester.tap(find.text('🏃 Sky Run'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-
-    // Pop back -> open Meteor Catcher
-    await tester.tap(find.byIcon(Icons.close_rounded));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump(const Duration(milliseconds: 400));
-
-    expect(find.text('☄️ Meteor'), findsOneWidget);
-    await tester.tap(find.text('☄️ Meteor'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.textContaining('Skor:'), findsOneWidget);
-  });
 }
