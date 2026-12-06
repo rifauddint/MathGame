@@ -1626,10 +1626,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         body: SafeArea(
           child: Column(
             children: [
-              // Top Question & HUD Bar
-              _buildTopHud(currentQ),
-
-              // Main 2.5D Mario Wonder Diorama Viewport
+              // Fixed-height Viewport: Game Canvas stays Positioned.fill (100% immune
+              // to header/question/hint height changes -> ZERO vertical/bg jump!)
               Expanded(
                 child: Stack(
                   children: [
@@ -1771,6 +1769,14 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                         ),
                       ),
 
+                    // Floating UI Overlay Column (Top Question HUD + Boss Bar + Visual Cloud)
+                    Positioned.fill(
+                      child: Column(
+                        children: [
+                          _buildTopHud(currentQ),
+                          Expanded(
+                            child: Stack(
+                              children: [
                     // Boss Health Bar HUD during active Stage 5 Duel!
                     if (_assetsReady && _bossActive && _bossHp > 0)
                       Positioned(
@@ -2108,6 +2114,12 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                           ),
                         ),
                       ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
