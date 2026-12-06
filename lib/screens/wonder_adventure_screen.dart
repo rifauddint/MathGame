@@ -242,7 +242,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       loadImg('assets/sprites/cloud_platform.png'),
       loadImg('assets/sprites/enemies_spritesheet.png'),
       loadImg('assets/sprites/hero_gear_spritesheet.png'),
-      loadImg('assets/sprites/pets_anim_spritesheet.png'),
+      loadImg('assets/sprites/pets_spritesheet.png'),
     ]);
 
     if (!mounted) {

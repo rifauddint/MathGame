@@ -2119,36 +2119,54 @@ class WonderWorldPainter extends CustomPainter {
     // All 3 unified 92x92 mannequin sheets share the exact same ~13px boot padding
     const bottomPadFraction = 13.0 / 92.0;
 
-    // 0. Draw Equipped Animated Pixel Pet Companion following behind hero!
+    // 0. Draw Equipped Cute Pixel Pet Companion grounded 0px flush on floor!
     final petItem = ShopCatalog.byId(equippedPetId);
     if (petItem != null &&
         petItem.category == ShopCategory.pet &&
         petsSheet != null) {
       final px = petX - cameraX;
       if (px > -80 && px < size.width + 80) {
-        final isAnimatedSheet = petsSheet!.height >= 192;
-        final petFrame = (time * 8.5).floor() % 4;
-        final petBob = isAnimatedSheet ? 0.0 : (sin(time * 9.0).abs()) * 5.0;
-        final petSy = groundY - petY - 22 - petBob;
+        final isStarBot = petItem.spriteIndex == 2;
+        final petSize = 48.0;
+        // Exact measured bottom padding in 64x64 cells (cat=8px, dragon=6px, bot floats)
+        final bottomPadFrac = switch (petItem.spriteIndex) {
+          0 => 8.0 / 64.0,
+          1 => 6.0 / 64.0,
+          _ => 14.0 / 64.0,
+        };
+        final moving = (heroX - petX).abs() > 50 || heroVx.abs() > 20;
+        final trotPhase = sin(time * (moving ? 12.0 : 4.5));
+        final hop = isStarBot
+            ? (10.0 + sin(time * 5.0) * 5.0)
+            : (moving ? trotPhase.abs() * 7.0 : 0.0);
+        final squashX = isStarBot ? 1.0 : (1.0 - (moving ? trotPhase.abs() * 0.08 : 0.0));
+        final squashY = isStarBot ? 1.0 : (1.0 + (moving ? trotPhase.abs() * 0.09 : 0.0));
+        final tilt = isStarBot ? 0.0 : (moving ? trotPhase * 0.09 : 0.0);
+
+        final petGroundY = groundY - petY + 2.0;
+        final petCenterY = petGroundY - hop - petSize * (0.5 - bottomPadFrac);
         final petDir = heroX >= petX ? 1.0 : -1.0;
+
+        // Ground shadow directly beneath pet's feet (scales down when hopping!)
+        final shScale = (1.0 - hop / 48.0).clamp(0.55, 1.0);
         canvas.drawOval(
           Rect.fromCenter(
-            center: Offset(px, groundY - petY + 2),
-            width: 30,
-            height: 7,
+            center: Offset(px, petGroundY),
+            width: 30 * shScale,
+            height: 7 * shScale,
           ),
-          Paint()..color = Colors.black.withValues(alpha: 0.22),
+          Paint()..color = Colors.black.withValues(alpha: 0.24 * shScale),
         );
-        final srcRect = isAnimatedSheet
-            ? Rect.fromLTWH(petFrame * 64.0, petItem.spriteIndex * 64.0, 64, 64)
-            : Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64);
+
+        final srcRect = Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64);
         canvas.save();
-        canvas.translate(px, petSy);
-        canvas.scale(petDir, 1.0);
+        canvas.translate(px, petCenterY);
+        canvas.rotate(tilt);
+        canvas.scale(petDir * squashX, squashY);
         canvas.drawImageRect(
           petsSheet!,
           srcRect,
-          Rect.fromCenter(center: Offset.zero, width: 52, height: 52),
+          Rect.fromCenter(center: Offset.zero, width: petSize, height: petSize),
           Paint()..filterQuality = FilterQuality.none,
         );
         canvas.restore();

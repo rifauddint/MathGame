@@ -58,7 +58,7 @@ class _MyRoomScreenState extends State<MyRoomScreen>
       loadImg('assets/sprites/room_furniture_spritesheet.png'),
       loadImg(char.spriteSheetAsset),
       loadImg('assets/sprites/hero_gear_spritesheet.png'),
-      loadImg('assets/sprites/pets_anim_spritesheet.png'),
+      loadImg('assets/sprites/pets_spritesheet.png'),
     ]);
     if (!mounted) {
       for (final img in imgs) {
@@ -505,30 +505,35 @@ class _MyRoomPainter extends CustomPainter {
     const bootPadFrac = 13.0 / 92.0;
     final heroCenterY = floorY - heroSize * (0.5 - bootPadFrac);
 
-    // Equipped Animated Pixel Pet Companion following smoothly behind hero
+    // Equipped Cute Pixel Pet Companion grounded 0px flush on wooden floor!
     final petItem = ShopCatalog.byId(equippedPetId);
     if (petItem != null &&
         petItem.category == ShopCategory.pet &&
         petsSheet != null) {
-      final isAnimSheet = petsSheet!.height >= 192;
-      final petFrame = (time * 8.0).floor() % 4;
+      final isStarBot = petItem.spriteIndex == 2;
       final petX = heroX - dir * (heroSize * 0.62);
-      final petBounce = isAnimSheet ? 0.0 : (sin(time * 8.5).abs()) * 4.5;
-      final petSize = heroSize * 0.56;
-      final petY = floorY - petSize * 0.42 - petBounce;
+      final petSize = heroSize * 0.54;
+      final bottomPadFrac = switch (petItem.spriteIndex) {
+        0 => 8.0 / 64.0,
+        1 => 6.0 / 64.0,
+        _ => 14.0 / 64.0,
+      };
+      final trot = sin(time * 10.0);
+      final hop = isStarBot ? (8.0 + sin(time * 4.5) * 4.0) : trot.abs() * 5.5;
+      final petY = floorY - hop - petSize * (0.5 - bottomPadFrac);
+      final shScale = (1.0 - hop / 40.0).clamp(0.6, 1.0);
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(petX, floorY + 1),
-          width: petSize * 0.56,
-          height: 6,
+          width: petSize * 0.56 * shScale,
+          height: 6 * shScale,
         ),
-        Paint()..color = Colors.black.withValues(alpha: 0.22),
+        Paint()..color = Colors.black.withValues(alpha: 0.24 * shScale),
       );
-      final petSrc = isAnimSheet
-          ? Rect.fromLTWH(petFrame * 64.0, petItem.spriteIndex * 64.0, 64, 64)
-          : Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64);
+      final petSrc = Rect.fromLTWH(petItem.spriteIndex * 64.0, 0, 64, 64);
       canvas.save();
       canvas.translate(petX, petY);
+      if (!isStarBot) canvas.rotate(trot * 0.07);
       canvas.scale(dir, 1.0);
       canvas.drawImageRect(
         petsSheet!,

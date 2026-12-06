@@ -8,9 +8,6 @@ import '../models/shop_catalog.dart';
 /// PLUS per-frame exact head & torso pixel tracking across idle/walk/jump/hurt!
 class HeroGearRenderer {
   static const double _cell = 92.0;
-
-  // Reference anchor where PixelLab drew the static east equipment layer
-  // (Bima idle frame 0: headTop = 14px, headCenterX = 46px in 92x92 cell).
   static const double _refTop = 14.0;
   static const double _refCx = 46.0;
 
@@ -22,30 +19,57 @@ class HeroGearRenderer {
     required int frameIndex,
   }) {
     final row = stateRow.clamp(0, 3);
-    final f = row == 1 ? (frameIndex % 4) : (frameIndex % 4);
+    final f4 = frameIndex % 4;
+    final f8 = frameIndex % 8;
 
-    // (headTopY, headCenterX) in 92x92 pixels
     final (double top, double cx) = switch (characterIndex) {
-      // Bima (0): clean 4-frame cycles
+      // Bima (0): clean 8-frame east-facing looping walk cycle!
       0 => switch (row) {
           0 => (14.0, 46.0),
-          1 => const [(14.0, 46.0), (13.0, 46.0), (14.0, 46.0), (15.0, 48.0)][f],
-          2 => const [(14.0, 46.0), (16.0, 48.0), (18.0, 48.0), (11.0, 47.0)][f],
-          _ => const [(14.0, 46.0), (14.0, 48.0), (16.0, 51.0), (21.0, 56.0)][f],
+          1 => const [
+              (17.0, 46.0),
+              (19.0, 46.0),
+              (20.0, 46.0),
+              (19.0, 47.0),
+              (17.0, 47.0),
+              (17.0, 47.0),
+              (18.0, 47.0),
+              (19.0, 47.0),
+            ][f8],
+          2 => const [(14.0, 46.0), (16.0, 48.0), (18.0, 48.0), (11.0, 47.0)][f4],
+          _ => const [(14.0, 46.0), (14.0, 48.0), (16.0, 51.0), (21.0, 56.0)][f4],
         },
       // Lina (1)
       1 => switch (row) {
-          0 => const [(14.0, 45.0), (14.0, 44.0), (14.0, 46.0), (17.0, 46.0)][f],
-          1 => const [(14.0, 45.0), (14.0, 45.0), (16.0, 46.0), (15.0, 46.0)][f],
-          2 => const [(14.0, 45.0), (16.0, 45.0), (17.0, 45.0), (12.0, 45.0)][f],
-          _ => const [(14.0, 45.0), (15.0, 47.0), (16.0, 48.0), (22.0, 53.0)][f],
+          0 => const [(14.0, 45.0), (14.0, 44.0), (14.0, 46.0), (17.0, 46.0)][f4],
+          1 => const [
+              (14.0, 45.0),
+              (14.0, 45.0),
+              (16.0, 46.0),
+              (15.0, 46.0),
+              (14.0, 46.0),
+              (14.0, 46.0),
+              (15.0, 46.0),
+              (15.0, 46.0),
+            ][f8],
+          2 => const [(14.0, 45.0), (16.0, 45.0), (17.0, 45.0), (12.0, 45.0)][f4],
+          _ => const [(14.0, 45.0), (15.0, 47.0), (16.0, 48.0), (22.0, 53.0)][f4],
         },
-      // Robo-Pi (2): dome starts ~4px lower than hair
+      // Robo-Pi (2)
       _ => switch (row) {
-          0 => const [(18.0, 46.0), (18.0, 48.0), (17.0, 48.0), (16.0, 46.0)][f],
-          1 => const [(18.0, 46.0), (17.0, 46.0), (20.0, 46.0), (20.0, 48.0)][f],
-          2 => const [(18.0, 46.0), (22.0, 48.0), (20.0, 46.0), (13.0, 48.0)][f],
-          _ => const [(18.0, 46.0), (19.0, 46.0), (19.0, 46.0), (21.0, 48.0)][f],
+          0 => const [(18.0, 46.0), (18.0, 48.0), (17.0, 48.0), (16.0, 46.0)][f4],
+          1 => const [
+              (18.0, 46.0),
+              (17.0, 46.0),
+              (20.0, 46.0),
+              (20.0, 48.0),
+              (19.0, 48.0),
+              (18.0, 48.0),
+              (17.0, 48.0),
+              (19.0, 47.0),
+            ][f8],
+          2 => const [(18.0, 46.0), (22.0, 48.0), (20.0, 46.0), (13.0, 48.0)][f4],
+          _ => const [(18.0, 46.0), (19.0, 46.0), (19.0, 46.0), (21.0, 48.0)][f4],
         },
     };
 
@@ -120,8 +144,8 @@ class HeroGearRenderer {
     );
   }
 
-  /// Draw head-layer gear (Pirate Hat, Wizard Hat) locked pixel-for-pixel to
-  /// the character's head across EVERY animation frame!
+  /// Draw head-layer gear (Pirate Hat, Wizard Hat) scaled slightly fuller and
+  /// seated deeper over the crown so it cleanly covers the hair on every frame!
   static void drawHeadGear(
     Canvas canvas, {
     required ui.Image? gearSheet,
@@ -143,18 +167,27 @@ class HeroGearRenderer {
       frameIndex: frameIndex,
     );
 
-    final src = Rect.fromLTWH(item.spriteIndex * _cell, 0, _cell, _cell);
-    final dst = Rect.fromCenter(
-      center: Offset(ndx * drawSize, ndy * drawSize),
-      width: drawSize,
-      height: drawSize,
-    );
+    // Seat hats fuller (1.22x / 1.18x) and lifted right over the crown of the hair
+    // so zero hair pokes out above the hat and eyes stay completely clear!
+    final hatScale = item.id == 'gear_wizard_hat' ? 1.24 : 1.18;
+    final extraDrop = item.id == 'gear_wizard_hat' ? -0.026 : -0.032;
+    final extraBack = 0.014;
+    final headAnchorY = -0.30 * drawSize;
 
+    final src = Rect.fromLTWH(item.spriteIndex * _cell, 0, _cell, _cell);
+    canvas.save();
+    canvas.translate(
+      (ndx + extraBack) * drawSize,
+      (ndy + extraDrop) * drawSize + headAnchorY,
+    );
+    canvas.scale(hatScale, hatScale);
+    canvas.translate(0, -headAnchorY);
     canvas.drawImageRect(
       gearSheet,
       src,
-      dst,
+      Rect.fromCenter(center: Offset.zero, width: drawSize, height: drawSize),
       Paint()..filterQuality = FilterQuality.none,
     );
+    canvas.restore();
   }
 }
