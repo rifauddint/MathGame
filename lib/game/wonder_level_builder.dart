@@ -45,6 +45,7 @@ class WonderLevelData {
     required this.levelTitle,
     required this.levelSubtitle,
     required this.difficultyStars,
+    required this.bossArchetype,
     required this.archetypeSequence,
     required this.blocks,
     required this.platforms,
@@ -54,6 +55,7 @@ class WonderLevelData {
     required this.spikes,
     required this.sceneryProps,
     required this.coins,
+    required this.crystalCoins,
     required this.slimes,
     required this.flowers,
     required this.gatePositions,
@@ -65,6 +67,7 @@ class WonderLevelData {
   final String levelTitle;
   final String levelSubtitle;
   final int difficultyStars;
+  final BossArchetype bossArchetype;
   final List<int> archetypeSequence;
   final List<WonderAnswerBlock> blocks;
   final List<WonderPlatform> platforms;
@@ -74,6 +77,7 @@ class WonderLevelData {
   final List<WonderSpike> spikes;
   final List<WonderSceneryProp> sceneryProps;
   final List<WonderCoin> coins;
+  final List<WonderCrystalCoin> crystalCoins;
   final List<WonderSlime> slimes;
   final List<WonderFlowerItem> flowers;
   final List<double> gatePositions;
@@ -137,7 +141,9 @@ class WonderLevelBuilder {
     final spikes = <WonderSpike>[];
     final sceneryProps = <WonderSceneryProp>[];
     final coins = <WonderCoin>[];
+    final crystalCoins = <WonderCrystalCoin>[];
     final slimes = <WonderSlime>[];
+    final bossArchetype = BossArchetype.values[topicHash % 3];
     final flowers = <WonderFlowerItem>[];
     final gatePositions = <double>[];
     final arenaStartXs = <double>[];
@@ -312,6 +318,24 @@ class WonderLevelBuilder {
       ),
     );
 
+    // Place 3 Secret Crystal Coins (💎) on high exploration spots across the stage!
+    final crystalZones = <int>[
+      0,
+      max(0, questions.length ~/ 2),
+      max(0, questions.length - 1),
+    ];
+    for (int i = 0; i < 3; i++) {
+      final zIdx = crystalZones[i];
+      final zs = zIdx * zW;
+      crystalCoins.add(
+        WonderCrystalCoin(
+          index: i,
+          worldX: zs + 470 + (i == 1 ? 85 : 0),
+          worldY: 168 + (i % 2) * 18,
+        ),
+      );
+    }
+
     final (title, subtitle) = _levelBanner(tier, biome.name);
 
     return WonderLevelData(
@@ -319,6 +343,7 @@ class WonderLevelBuilder {
       levelTitle: title,
       levelSubtitle: subtitle,
       difficultyStars: tier,
+      bossArchetype: bossArchetype,
       archetypeSequence: archetypeSequence,
       blocks: blocks,
       platforms: platforms,
@@ -328,6 +353,7 @@ class WonderLevelBuilder {
       spikes: spikes,
       sceneryProps: sceneryProps,
       coins: coins,
+      crystalCoins: crystalCoins,
       slimes: slimes,
       flowers: flowers,
       gatePositions: gatePositions,

@@ -316,5 +316,7 @@ void main() {
     // Elevated center sky platform inside Boss Arena
     final arenaPlats = lv5.platforms.where((p) => p.baseX > lastGate && p.baseX < lv5.goalX);
     expect(arenaPlats.length, greaterThanOrEqualTo(1));
+    // Every stage includes 3 Secret Crystal Coins
+    expect(lv5.crystalCoins.length, 3);
   });
 }

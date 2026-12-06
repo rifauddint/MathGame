@@ -25,6 +25,9 @@ class AppState extends ChangeNotifier {
   static const _dailyChestDateKey = 'math_island_daily_chest_date_v1';
   static const _mistakesKey = 'math_island_mistakes_v1';
   static const _timeAttackBestKey = 'math_island_time_attack_best_v1';
+  static const _endlessBestKey = 'math_island_endless_best_v1';
+  static const _meteorBestKey = 'math_island_meteor_best_v1';
+  static const _stageCrystalsKey = 'math_island_stage_crystals_v1';
 
   GameSettings _settings = const GameSettings();
   List<SessionRecord> _sessions = [];
@@ -44,6 +47,9 @@ class AppState extends ChangeNotifier {
   String _dailyChestClaimedDate = '';
   List<MistakeRecord> _mistakes = [];
   int _timeAttackHighScore = 0;
+  int _endlessBestDistance = 0;
+  int _meteorBestScore = 0;
+  Map<String, int> _stageCrystals = {};
   bool _loaded = false;
 
   GameSettings get settings => _settings;
@@ -159,6 +165,17 @@ class AppState extends ChangeNotifier {
       }
     }
     _timeAttackHighScore = prefs.getInt(_timeAttackBestKey) ?? 0;
+    _endlessBestDistance = prefs.getInt(_endlessBestKey) ?? 0;
+    _meteorBestScore = prefs.getInt(_meteorBestKey) ?? 0;
+    final crysRaw = prefs.getString(_stageCrystalsKey);
+    if (crysRaw != null) {
+      try {
+        final decoded = jsonDecode(crysRaw) as Map<String, dynamic>;
+        _stageCrystals = decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+      } catch (_) {
+        _stageCrystals = {};
+      }
+    }
     _loaded = true;
     notifyListeners();
   }
@@ -187,6 +204,9 @@ class AppState extends ChangeNotifier {
       jsonEncode(_mistakes.map((m) => m.toJson()).toList()),
     );
     await prefs.setInt(_timeAttackBestKey, _timeAttackHighScore);
+    await prefs.setInt(_endlessBestKey, _endlessBestDistance);
+    await prefs.setInt(_meteorBestKey, _meteorBestScore);
+    await prefs.setString(_stageCrystalsKey, jsonEncode(_stageCrystals));
   }
 
   // ---------------------------------------------------------------------------
@@ -219,6 +239,11 @@ class AppState extends ChangeNotifier {
   Set<String> get ownedShopIds => Set.unmodifiable(_ownedShopIds);
   String get equippedTrailId => _equippedTrailId;
   int get timeAttackHighScore => _timeAttackHighScore;
+  int get endlessBestDistance => _endlessBestDistance;
+  int get meteorBestScore => _meteorBestScore;
+  int getStageCrystals(String topicId, int stageNumber) =>
+      _stageCrystals['$topicId:$stageNumber'] ?? 0;
+  int get totalCrystals => _stageCrystals.values.fold(0, (a, b) => a + b);
 
   int get totalCoins =>
       (totalStars * 25 + _sessions.length * 10 + _wonderCoins - _spentCoins)
@@ -388,6 +413,7 @@ class AppState extends ChangeNotifier {
   Future<void> recordSession(
     SessionRecord record, {
     int wonderCoinsEarned = 0,
+    int crystalsCollected = 0,
   }) async {
     _sessions.insert(0, record);
     _wonderCoins += wonderCoinsEarned;
@@ -395,6 +421,10 @@ class AppState extends ChangeNotifier {
     final prev = _stageStars[key] ?? 0;
     if (record.starsEarned > prev) {
       _stageStars[key] = record.starsEarned;
+    }
+    final prevCrys = _stageCrystals[key] ?? 0;
+    if (crystalsCollected > prevCrys) {
+      _stageCrystals[key] = crystalsCollected.clamp(0, 3);
     }
     notifyListeners();
     await _persist();
@@ -587,6 +617,30 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
+  Future<void> recordEndlessRun({
+    required int distance,
+    required int coinsEarned,
+  }) async {
+    if (distance > _endlessBestDistance) {
+      _endlessBestDistance = distance;
+    }
+    _wonderCoins += coinsEarned;
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> recordMeteorCatcher({
+    required int score,
+    required int coinsEarned,
+  }) async {
+    if (score > _meteorBestScore) {
+      _meteorBestScore = score;
+    }
+    _wonderCoins += coinsEarned;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> resetProgress() async {
     _sessions = [];
     _stageStars = {};
@@ -603,6 +657,9 @@ class AppState extends ChangeNotifier {
     _dailyChestClaimedDate = '';
     _mistakes = [];
     _timeAttackHighScore = 0;
+    _endlessBestDistance = 0;
+    _meteorBestScore = 0;
+    _stageCrystals = {};
     notifyListeners();
     await _persist();
   }

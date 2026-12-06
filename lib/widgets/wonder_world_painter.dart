@@ -338,6 +338,24 @@ class WonderSpike {
 /// 3 surprise Wonder Flower modes (Mario Wonder style!).
 enum WonderEffectType { moonGravity, coinRain, megaHero }
 
+/// 3 Secret Big Crystal Coins hidden per stage (like Super Mario Wonder's 3 Purple 10-Flower Coins!).
+class WonderCrystalCoin {
+  WonderCrystalCoin({
+    required this.index,
+    required this.worldX,
+    required this.worldY,
+    this.collected = false,
+  });
+
+  final int index;
+  final double worldX;
+  final double worldY;
+  bool collected;
+}
+
+/// 3 distinct Stage 5 Island Bosses (selected per topic/island!).
+enum BossArchetype { crystalGuardian, giantCrabKing, skyCloudDragon }
+
 /// Interactive Stage 5 Boss state machine phases.
 enum BossPhase { waiting, patrol, telegraph, slam, stunned, defeated }
 
@@ -467,6 +485,7 @@ class WonderWorldPainter extends CustomPainter {
     this.spikes = const [],
     required this.sceneryProps,
     required this.coins,
+    this.crystalCoins = const [],
     required this.slimes,
     required this.flowers,
     required this.particles,
@@ -479,6 +498,7 @@ class WonderWorldPainter extends CustomPainter {
     required this.goalX,
     required this.goalReached,
     this.hasBoss = false,
+    this.bossArchetype = BossArchetype.crystalGuardian,
     this.bossHp = 0,
     this.bossMaxHp = 3,
     this.bossX = 0,
@@ -541,6 +561,7 @@ class WonderWorldPainter extends CustomPainter {
   final List<WonderSpike> spikes;
   final List<WonderSceneryProp> sceneryProps;
   final List<WonderCoin> coins;
+  final List<WonderCrystalCoin> crystalCoins;
   final List<WonderSlime> slimes;
   final List<WonderFlowerItem> flowers;
   final List<WonderParticle> particles;
@@ -553,6 +574,7 @@ class WonderWorldPainter extends CustomPainter {
   final double goalX;
   final bool goalReached;
   final bool hasBoss;
+  final BossArchetype bossArchetype;
   final int bossHp;
   final int bossMaxHp;
   final double bossX;
@@ -604,8 +626,9 @@ class WonderWorldPainter extends CustomPainter {
     // 7. 2.5D Question Answer Blocks
     _drawAnswerBlocks(canvas, size, groundScreenY);
 
-    // 8. Collectible Coins
+    // 8. Collectible Coins & 3 Secret Stage Crystal Coins
     _drawCoins(canvas, size, groundScreenY);
+    _drawCrystalCoins(canvas, size, groundScreenY);
 
     // 9. Wonder Flowers
     _drawWonderFlowers(canvas, size, groundScreenY);
@@ -1728,6 +1751,57 @@ class WonderWorldPainter extends CustomPainter {
     }
   }
 
+  void _drawCrystalCoins(Canvas canvas, Size size, double groundY) {
+    for (final c in crystalCoins) {
+      if (c.collected) continue;
+      final sx = c.worldX - cameraX;
+      if (sx < -60 || sx > size.width + 60) continue;
+      final bob = sin(time * 4.2 + c.index * 1.4) * 6.5;
+      final sy = groundY - c.worldY + bob;
+
+      // Radiant cyan-violet halo
+      canvas.drawCircle(
+        Offset(sx, sy),
+        32,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(sx, sy),
+            32,
+            [
+              const Color(0xFF67E8F9).withValues(alpha: 0.72),
+              const Color(0xFFA855F7).withValues(alpha: 0.28),
+              Colors.transparent,
+            ],
+            const [0.0, 0.55, 1.0],
+          ),
+      );
+
+      // Crisp faceted diamond crystal gem
+      final gem = Path()
+        ..moveTo(sx, sy - 20)
+        ..lineTo(sx + 15, sy - 5)
+        ..lineTo(sx, sy + 20)
+        ..lineTo(sx - 15, sy - 5)
+        ..close();
+      canvas.drawPath(gem, Paint()..color = const Color(0xFF06B6D4));
+      final topFacet = Path()
+        ..moveTo(sx, sy - 20)
+        ..lineTo(sx + 15, sy - 5)
+        ..lineTo(sx, sy - 2)
+        ..lineTo(sx - 15, sy - 5)
+        ..close();
+      canvas.drawPath(topFacet, Paint()..color = const Color(0xFFA5F3FC));
+      canvas.drawPath(
+        gem,
+        Paint()
+          ..color = const Color(0xFF164E63)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+  }
+
   void _drawWonderFlowers(Canvas canvas, Size size, double groundY) {
     for (final f in flowers) {
       if (f.collected) continue;
@@ -2067,15 +2141,25 @@ class WonderWorldPainter extends CustomPainter {
         ),
     );
 
-    final dirX = bossFacingLeft ? 1.0 : -1.0; // sprite naturally faces left
+    final bossSpriteIdx = switch (bossArchetype) {
+      BossArchetype.crystalGuardian => WonderEnemySpriteIndex.guardianBoss,
+      BossArchetype.giantCrabKing => WonderEnemySpriteIndex.crab,
+      BossArchetype.skyCloudDragon => WonderEnemySpriteIndex.cloudBird,
+    };
+    final bossDrawSize =
+        bossArchetype == BossArchetype.giantCrabKing ? 118.0 : 110.0;
+    // CloudBird sprite faces RIGHT naturally, while Guardian faces LEFT
+    final dirX = bossArchetype == BossArchetype.skyCloudDragon
+        ? (bossFacingLeft ? -1.0 : 1.0)
+        : (bossFacingLeft ? 1.0 : -1.0);
     final sxScale = dirX * (isStunned ? 1.12 : 1.0 + sin(time * 6) * 0.05);
     final syScale = isStunned ? 0.84 : (1.0 - sin(time * 6) * 0.05);
 
     if (!_drawEnemySprite(
       canvas,
-      index: WonderEnemySpriteIndex.guardianBoss,
+      index: bossSpriteIdx,
       center: Offset(bx + wobble, by),
-      drawSize: 108,
+      drawSize: bossDrawSize,
       scaleX: sxScale,
       scaleY: syScale,
     )) {
@@ -2088,6 +2172,10 @@ class WonderWorldPainter extends CustomPainter {
         scaleY: syScale,
         fallbackColor: const Color(0xFF9333EA),
       );
+    }
+    // Add floating royal crown above Giant Crab King & Sky Cloud Boss!
+    if (bossArchetype != BossArchetype.crystalGuardian) {
+      _drawGoldenCrown(canvas, bx + wobble, by - 44);
     }
 
     // White hit-flash overlay when stomped

@@ -121,6 +121,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
   final List<WonderSpike> _spikes = [];
   final List<WonderSceneryProp> _sceneryProps = [];
   final List<WonderCoin> _coins = [];
+  final List<WonderCrystalCoin> _crystalCoins = [];
+  int _crystalsCollected = 0;
   final List<WonderSlime> _slimes = [];
   final List<WonderFlowerItem> _flowers = [];
   final List<WonderParticle> _particles = [];
@@ -150,6 +152,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
 
   // Interactive Stage 5 Boss Battle state machine
   static const int _bossMaxHp = 3;
+  BossArchetype _bossArchetype = BossArchetype.crystalGuardian;
   int _bossHp = _bossMaxHp;
   bool _bossActive = false;
   double _bossX = 0;
@@ -195,6 +198,8 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
     _spikes.addAll(level.spikes);
     _sceneryProps.addAll(level.sceneryProps);
     _coins.addAll(level.coins);
+    _crystalCoins.addAll(level.crystalCoins);
+    _bossArchetype = level.bossArchetype;
     _slimes.addAll(level.slimes);
     _flowers.addAll(level.flowers);
     _gatePositions.addAll(level.gatePositions);
@@ -864,6 +869,35 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       }
     }
 
+    // 5b. Collect 3 Secret Stage Crystal Coins (💎)
+    for (final c in _crystalCoins) {
+      if (c.collected) continue;
+      final dx = _heroX - c.worldX;
+      final dy = (_heroY + 34) - c.worldY;
+      if (dx * dx + dy * dy < 46 * 46) {
+        c.collected = true;
+        _crystalsCollected++;
+        _coinsEarned += 10;
+        HapticFeedback.mediumImpact();
+        SoundService.instance.playBoost();
+        _spawnBurst(c.worldX, c.worldY, const [
+          Color(0xFF67E8F9),
+          Color(0xFFA855F7),
+          Color(0xFFFDE047),
+          Colors.white,
+        ], count: 20);
+        _popups.add(
+          FloatingPopup(
+            x: c.worldX,
+            y: c.worldY + 30,
+            text: '💎 KRISTAL $_crystalsCollected/3! +10',
+            color: const Color(0xFF67E8F9),
+            life: 1.4,
+          ),
+        );
+      }
+    }
+
     // 6. Collect Wonder Flower
     for (final f in _flowers) {
       if (f.collected) continue;
@@ -1146,13 +1180,22 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
       if (_heroVx < 0) _heroVx = 0;
     }
 
-    final speed = _bossHp == 1 ? 185.0 : (_bossHp == 2 ? 150.0 : 115.0);
+    final baseSpeed = _bossArchetype == BossArchetype.giantCrabKing
+        ? 165.0
+        : (_bossArchetype == BossArchetype.skyCloudDragon ? 145.0 : 115.0);
+    final speed = _bossHp == 1
+        ? baseSpeed + 70.0
+        : (_bossHp == 2 ? baseSpeed + 35.0 : baseSpeed);
     _bossStateTimer -= dt;
 
     switch (_bossPhase) {
       case BossPhase.patrol:
         _bossX += _bossVx.sign * speed * dt;
-        _bossY = 58.0 + sin(_time * 4.0) * 18.0;
+        _bossY = switch (_bossArchetype) {
+          BossArchetype.giantCrabKing => 4.0 + sin(_time * 12.0).abs() * 8.0,
+          BossArchetype.skyCloudDragon => 92.0 + sin(_time * 4.5) * 24.0,
+          BossArchetype.crystalGuardian => 58.0 + sin(_time * 4.0) * 18.0,
+        };
         if (_bossX <= arenaLeft + 80) {
           _bossX = arenaLeft + 80;
           _bossVx = speed;
@@ -1531,6 +1574,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
         hintsUsed: _hintsUsed,
       ),
       wonderCoinsEarned: _coinsEarned,
+      crystalsCollected: _crystalsCollected,
     );
     if (mounted) {
       setState(() => _finished = true);
@@ -1685,6 +1729,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 spikes: _spikes,
                                 sceneryProps: _sceneryProps,
                                 coins: _coins,
+                                crystalCoins: _crystalCoins,
                                 slimes: _slimes,
                                 flowers: _flowers,
                                 particles: _particles,
@@ -1697,6 +1742,7 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                                 goalX: _goalX,
                                 goalReached: _goalReached,
                                 hasBoss: _isBossStage,
+                                bossArchetype: _bossArchetype,
                                 bossHp: _bossHp,
                                 bossMaxHp: _bossMaxHp,
                                 bossX: _bossX,
@@ -1755,9 +1801,16 @@ class _WonderAdventureScreenState extends State<WonderAdventureScreen>
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text(
-                                  '👑 GUARDIAN PULAU',
-                                  style: TextStyle(
+                                Text(
+                                  switch (_bossArchetype) {
+                                    BossArchetype.crystalGuardian =>
+                                      '👑 GUARDIAN KRISTAL',
+                                    BossArchetype.giantCrabKing =>
+                                      '🦀 RAJA KEPITING',
+                                    BossArchetype.skyCloudDragon =>
+                                      '🦅 RAJA AWAN LANGIT',
+                                  },
+                                  style: const TextStyle(
                                     color: Color(0xFFFDE047),
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,

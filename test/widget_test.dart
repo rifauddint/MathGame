@@ -323,4 +323,65 @@ void main() {
     expect(find.text('Pemain 1'), findsOneWidget);
     expect(find.text('Pemain 2'), findsOneWidget);
   });
+
+  test('AppState v4: Endless Run, Meteor Catcher, Crystals & Room Themes persist', () async {
+    final state = AppState();
+    await state.load();
+
+    await state.recordEndlessRun(distance: 245, coinsEarned: 25);
+    expect(state.endlessBestDistance, 245);
+
+    await state.recordMeteorCatcher(score: 180, coinsEarned: 22);
+    expect(state.meteorBestScore, 180);
+
+    await state.recordSession(
+      SessionRecord(
+        id: 'crys_1',
+        timestamp: DateTime.now(),
+        gradeId: 'sd_5',
+        topicId: 'sd5_pecahan_desimal',
+        stageNumber: 2,
+        totalQuestions: 5,
+        correctAnswers: 5,
+        durationSeconds: 50,
+        starsEarned: 3,
+        hintsUsed: 0,
+      ),
+      wonderCoinsEarned: 120,
+      crystalsCollected: 3,
+    );
+    expect(state.getStageCrystals('sd5_pecahan_desimal', 2), 3);
+    expect(state.totalCrystals, 3);
+
+    expect(await state.purchaseShopItem('theme_pirate', 90), isTrue);
+    expect(state.equippedRoomThemeId, 'theme_pirate');
+    await state.setFurniturePosition('furn_hammock', 0.3, 0.9);
+    expect(state.furniturePositions['furn_hammock'], [0.3, 0.9]);
+  });
+
+  testWidgets('HomeWorldScreen launches Endless Sky Run and Meteor Catcher',
+      (WidgetTester tester) async {
+    final state = AppState();
+    await state.load();
+
+    await tester.pumpWidget(MathIslandApp(appState: state));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('🏃 Sky Run'), findsOneWidget);
+    await tester.tap(find.text('🏃 Sky Run'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+    // Pop back -> open Meteor Catcher
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('☄️ Meteor'), findsOneWidget);
+    await tester.tap(find.text('☄️ Meteor'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('Skor:'), findsOneWidget);
+  });
 }

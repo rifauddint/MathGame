@@ -106,6 +106,16 @@ Dokumen ini merangkum progres terbaru dan daftar pekerjaan lanjutan agar pengemb
 - [x] **9. Mode Duel 2 Pemain di 1 Layar (*Split-Screen Math Tug-of-War*)**:
   - `lib/screens/duel_battle_screen.dart`: mode 2 pemain (layar terbelah atas-bawah 180° di HP / kiri-kanan di tablet) adu cepat jawab soal yang sama dalam mini-game tarik tambang (`+20 Koin` bonus).
 
+## Roadmap v4 — Game Modes & Room Customization (Done)
+- [x] **Kustomisasi *Rumahku* Bebas (Drag & Drop Furnitur + 3 Tema Ruangan PixelLab)**:
+  - Geser posisi furnitur langsung di kanvas kamar + tema *Rumah Pohon*, *Kabin Bajak Laut*, dan *Kamar Luar Angkasa*.
+- [x] **Mode *Endless Sky Run* (`lib/screens/endless_run_screen.dart`)**:
+  - Auto-runner 2D dengan *double-jump*, duri kristal, Gerbang Matematika 2 Jalur, & rekor jarak (`m`).
+- [x] **Mini-Game *Tangkap Meteor Angka* (`lib/screens/meteor_catcher_screen.dart`)**:
+  - Geser karakter kiri-kanan menangkap meteor jawaban benar di langit berbintang + rekor skor permanen.
+- [x] **3 Koin Kristal Rahasia (`💎`) per Stage & 3 Variasi Boss Unik per Pulau**:
+  - Tiap stage Wonder 2.5D menyembunyikan 3 Koin Kristal (`+10 Koin` & tersimpan per stage), dan Boss Lv 5 bervariasi per pulau (**Guardian Kristal**, **Raja Kepiting**, & **Raja Awan Langit**).
+
 ### Catatan Teknis untuk Sesi Remote / CI
 - **Jangan commit `.env`** (token PixelLab hanya lokal; gunakan aset statis di `assets/sprites/`).
 - Setiap perubahan fisika atau layout level di `WonderLevelBuilder`, wajib jalankan:
